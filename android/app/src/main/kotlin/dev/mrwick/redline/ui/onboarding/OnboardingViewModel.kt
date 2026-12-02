@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.mrwick.redline.ble.BleScanner
 import dev.mrwick.redline.ble.DiscoveredBike
 import dev.mrwick.redline.data.Settings
+import dev.mrwick.redline.ui.settings.CompanionAssociationFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +25,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
 
     private val settings = Settings(app)
     private val scanner = BleScanner(app)
+    val association = CompanionAssociationFlow(app, settings, viewModelScope)
 
     /** Live map of discovered bikes keyed by MAC (see [BleScanner.results]). */
     val scanResults = scanner.results
@@ -53,6 +55,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
     fun pickBike(bike: DiscoveredBike) {
         viewModelScope.launch {
             settings.setBikeMac(bike.mac)
+            association.start(bike.mac)
             scanner.stop()
             next()
         }

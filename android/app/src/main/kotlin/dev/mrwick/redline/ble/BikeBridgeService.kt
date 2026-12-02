@@ -32,6 +32,7 @@ import dev.mrwick.redline.system.DndController
 import dev.mrwick.redline.telemetry.DemoTelemetrySource
 import dev.mrwick.redline.telemetry.PhoneState
 import dev.mrwick.redline.telemetry.RideLogger
+import dev.mrwick.redline.thermal.TempAlertMonitor
 import dev.mrwick.redline.telemetry.TelemetryRepository
 import dev.mrwick.redline.util.AppLog
 import dev.mrwick.redline.weather.WeatherCache
@@ -169,6 +170,7 @@ class BikeBridgeService : LifecycleService() {
         }
 
         telemetry.startRx(lifecycleScope)
+        TempAlertMonitor(settings).start(lifecycleScope)
 
         val link = LinkLifecycle(settings, greetings, bleClient, frameWriter, weatherCache, dnd, rideLogger, lastParked)
         link.startTransitions(lifecycleScope)
@@ -178,6 +180,7 @@ class BikeBridgeService : LifecycleService() {
         FramePumps(bleClient, frameWriter, heartbeatLoop, navMux).start(lifecycleScope)
 
         link.startBikeConnection(lifecycleScope)
+        PresenceHub.attach(this, lifecycleScope, bleClient, settings)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -208,6 +211,7 @@ class BikeBridgeService : LifecycleService() {
             super.onDestroy()
             return
         }
+        PresenceHub.detach()
         demoSource.stop()
         // R1: flush the ride logger synchronously BEFORE super.onDestroy() cancels
         // lifecycleScope. A fire-and-forget launch would be cancelled mid-write

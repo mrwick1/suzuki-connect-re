@@ -26,10 +26,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.mrwick.redline.analytics.RangeEstimator
+import dev.mrwick.redline.analytics.RangeModel
 import dev.mrwick.redline.app.AppGraph
 import dev.mrwick.redline.ble.ConnectionState
 import dev.mrwick.redline.protocol.TelemetryFrame
+import dev.mrwick.redline.thermal.TempHistory
 import dev.mrwick.redline.ui.components.BentoTile
 import dev.mrwick.redline.ui.components.OdometerNumber
 import dev.mrwick.redline.ui.components.Sweep
@@ -52,7 +53,7 @@ fun DashboardScreen(
 ) {
     val t by vm.telemetry.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
-    val kmPerBar by vm.kmPerBar.collectAsStateWithLifecycle()
+    val range by vm.range.collectAsStateWithLifecycle()
     val connState by AppGraph.connectionState.collectAsStateWithLifecycle()
     val live = connState is ConnectionState.Ready
 
@@ -78,7 +79,7 @@ fun DashboardScreen(
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FuelTile(t, kmPerBar, Modifier.weight(1f))
+                FuelTile(t, range, Modifier.weight(1f))
                 StatTile("ODOMETER · KM", (t?.odometerKm ?: 0).toLong(), Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -125,9 +126,11 @@ private fun SpeedHero(speed: Int?, live: Boolean, connLabel: String) {
 }
 
 @Composable
-private fun FuelTile(t: TelemetryFrame?, kmPerBar: Double?, modifier: Modifier) {
+private fun FuelTile(t: TelemetryFrame?, estimate: RangeModel.Estimate?, modifier: Modifier) {
     val bars = t?.fuelBars ?: 0
-    val range = RangeEstimator.estimateRemainingKm(t?.fuelBars, kmPerBar ?: RangeEstimator.FALLBACK_KM_PER_BAR)
+    val range = estimate?.rangeKm
+    // Bars and the odometer estimate disagree by more than one bar: mark the range as unsure.
+    val unsure = estimate?.mismatch == true
     BentoTile(modifier.height(168.dp), container = MaterialTheme.colorScheme.surfaceVariant) {
         Text("FUEL · RANGE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
@@ -143,7 +146,7 @@ private fun FuelTile(t: TelemetryFrame?, kmPerBar: Double?, modifier: Modifier) 
             Sweep(progress = bars / 6f, modifier = Modifier.size(108.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("$bars/6", style = GixxerMono.body.copy(fontSize = 18.sp), color = MaterialTheme.colorScheme.onBackground)
-                    Text(range?.let { "${it.toInt()} km" } ?: "—", style = MaterialTheme.typography.labelSmall, color = GixxerBrand.zoneCool)
+                    Text(range?.let { "${it.toInt()} km" + if (unsure) "?" else "" } ?: "—", style = MaterialTheme.typography.labelSmall, color = GixxerBrand.zoneCool)
                 }
             }
         }
@@ -168,20 +171,46 @@ private fun TripTile(label: String, value: Double?, modifier: Modifier) {
     }
 }
 
+/** hypothesis: gauge full scale 160. Ride DB shows readings up to 159; unit unverified. */
+private const val TEMP_GAUGE_MAX = 160f
+
 @Composable
 private fun EngineTempTile(t: TelemetryFrame?) {
     val temp = t?.engineTempC
-    BentoTile(Modifier.fillMaxWidth().height(110.dp)) {
+    val samples by TempHistory.samples.collectAsStateWithLifecycle()
+    BentoTile(Modifier.fillMaxWidth()) {
         Text("ENGINE TEMP · UNVERIFIED UNIT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            if (temp != null) {
-                OdometerNumber(value = temp.toLong(), style = GixxerMono.display.copy(fontSize = 44.sp), color = GixxerBrand.accent)
-            } else {
-                Text("—", style = GixxerMono.display.copy(fontSize = 44.sp), color = GixxerBrand.accent)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {
+                    contentDescription = if (temp != null) "Engine temperature $temp" else "Engine temperature unavailable"
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Sweep(progress = ((temp ?: 0) / TEMP_GAUGE_MAX).coerceIn(0f, 1f), modifier = Modifier.size(140.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    if (temp != null) {
+                        OdometerNumber(value = temp.toLong(), style = GixxerMono.display.copy(fontSize = 36.sp), color = GixxerBrand.accent)
+                    } else {
+                        Text("—", style = GixxerMono.display.copy(fontSize = 36.sp), color = GixxerBrand.accent)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("°C?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                }
             }
-            Spacer(Modifier.width(6.dp))
-            Text("°C?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        if (samples.size >= 2) {
+            Spacer(Modifier.height(10.dp))
+            Text("LAST 30 MIN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            TraceChart(
+                points = samples.map { (it.tempC / TEMP_GAUGE_MAX).coerceIn(0f, 1f) },
+                animateDraw = false,
+                strokeWidth = 3.dp,
+                modifier = Modifier.fillMaxWidth().height(70.dp),
+            )
         }
     }
 }

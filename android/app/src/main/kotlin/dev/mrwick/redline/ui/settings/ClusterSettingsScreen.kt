@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.mrwick.redline.ui.theme.ACCENT_PALETTE
@@ -54,6 +56,8 @@ fun ClusterSettingsScreen(vm: SettingsViewModel) {
     val activeRideMetric by vm.activeRideMetric.collectAsStateWithLifecycle()
     val themeAccent by vm.themeAccent.collectAsStateWithLifecycle()
     val greetings by vm.greetings.collectAsStateWithLifecycle()
+    val engineWarmC by vm.engineWarmC.collectAsStateWithLifecycle()
+    val engineHotC by vm.engineHotC.collectAsStateWithLifecycle()
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -68,6 +72,19 @@ fun ClusterSettingsScreen(vm: SettingsViewModel) {
                     selected = activeRideMetric,
                     onSelect = vm::setActiveRideMetric,
                 )
+            }
+        }
+        item {
+            SettingsSection("Engine temperature alerts") {
+                Text(
+                    "Dash alerts WARMED UP and ENGINE HOT. Unit of the bike's reading is unverified; defaults are a guess.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                TempThresholdField("Warmed up at", engineWarmC, vm::setEngineWarmC)
+                Spacer(modifier = Modifier.height(8.dp))
+                TempThresholdField("Engine hot at", engineHotC, vm::setEngineHotC)
             }
         }
         // TODO: retire — accent picker is inert since MainActivity stopped reading themeAccent (component-kit plan)
@@ -205,4 +222,20 @@ private fun ClusterGreetingsEditor(items: List<String>, onChange: (List<String>)
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Add greeting") }
     }
+}
+
+@Composable
+private fun TempThresholdField(label: String, value: Int, onSave: (Int) -> Unit) {
+    var text by remember(value) { mutableStateOf(value.toString()) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { raw ->
+            text = raw.filter(Char::isDigit).take(3)
+            text.toIntOrNull()?.let(onSave)
+        },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

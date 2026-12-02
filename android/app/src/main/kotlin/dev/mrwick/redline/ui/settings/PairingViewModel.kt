@@ -29,6 +29,7 @@ class PairingViewModel(app: Application) : AndroidViewModel(app) {
     private val tag = "PairingVM"
     private val scanner = BleScanner(app)
     private val settings = Settings(app)
+    val association = CompanionAssociationFlow(app, settings, viewModelScope)
 
     /** Throttled map of discovered bikes keyed by MAC. Scanner emits ~10 Hz; we
      *  sample at 500 ms so the UI sort doesn't visibly reshuffle on every RSSI
@@ -107,6 +108,7 @@ class PairingViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _pairState.value = PairUiState.Saving(bike)
             settings.setBikeMac(bike.mac)
+            association.start(bike.mac)
             AppLog.i(tag, "bike MAC saved to DataStore; waiting for BleClient to reach Ready")
 
             // If the BikeBridgeService isn't running yet (e.g. user paired before tapping

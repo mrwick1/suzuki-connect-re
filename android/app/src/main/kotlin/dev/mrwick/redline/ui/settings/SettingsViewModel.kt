@@ -48,6 +48,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 )
             },
         )
+    val engineWarmC = settings.engineWarmC
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Settings.DEFAULT_ENGINE_WARM_C)
+    val engineHotC = settings.engineHotC
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Settings.DEFAULT_ENGINE_HOT_C)
     val demoMode = settings.demoMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val maneuverSelfTrainEnabled = settings.maneuverSelfTrainEnabled
@@ -60,6 +64,14 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, Settings.DEFAULT_ACTIVE_RIDE_METRIC)
     val greetings = greetingsStore.list
         .stateIn(viewModelScope, SharingStarted.Eagerly, Greetings.DEFAULT_GREETINGS)
+
+    fun setEngineWarmC(v: Int) {
+        viewModelScope.launch { settings.setEngineWarmC(v) }
+    }
+
+    fun setEngineHotC(v: Int) {
+        viewModelScope.launch { settings.setEngineHotC(v) }
+    }
 
     fun setRiderName(name: String) {
         viewModelScope.launch { settings.setRiderName(name) }

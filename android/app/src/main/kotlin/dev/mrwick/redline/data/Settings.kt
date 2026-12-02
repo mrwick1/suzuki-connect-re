@@ -33,6 +33,10 @@ class Settings(context: Context) {
     val bikeMac: Flow<String?> =
         ds.data.map { decodeNullableString(it[Keys.BIKE_MAC]) }
 
+    /** CompanionDeviceManager association id of the paired dash, or null (none, or API below 33). */
+    val companionAssociationId: Flow<Int?> =
+        ds.data.map { it[Keys.COMPANION_ASSOCIATION_ID] }
+
     /** Rider display name; defaults to "Rider". */
     val riderName: Flow<String> =
         ds.data.map { it[Keys.RIDER_NAME] ?: DEFAULT_RIDER_NAME }
@@ -169,14 +173,13 @@ class Settings(context: Context) {
     val refuelPromptSnoozedAtFillOdo: Flow<Int?> =
         ds.data.map { decodeNullableInt(it[Keys.REFUEL_PROMPT_SNOOZE_ODO]) }
 
-    /** Last persisted telemetry snapshot (odo/bars/km-L); null until first frame. */
+    /** Last persisted telemetry snapshot (odo/bars); null until first frame. */
     val lastTelemetry: Flow<LastTelemetry?> =
         ds.data.map { p ->
             val odo = p[Keys.LAST_TELEM_ODO] ?: return@map null
             LastTelemetry(
                 odometerKm = odo,
                 fuelBars = decodeNullableInt(p[Keys.LAST_TELEM_BARS]),
-                kmPerL = decodeNullableDouble(p[Keys.LAST_TELEM_KMPL]),
                 tMillis = p[Keys.LAST_TELEM_TMS] ?: 0L,
             )
         }
@@ -199,6 +202,11 @@ class Settings(context: Context) {
     /** Set the paired bike MAC; pass null to clear. */
     suspend fun setBikeMac(mac: String?) {
         ds.edit { it[Keys.BIKE_MAC] = encodeNullableString(mac) }
+    }
+
+    /** Store the CompanionDeviceManager association id; pass null to clear. */
+    suspend fun setCompanionAssociationId(id: Int?) {
+        ds.edit { if (id == null) it.remove(Keys.COMPANION_ASSOCIATION_ID) else it[Keys.COMPANION_ASSOCIATION_ID] = id }
     }
 
     /** Set the rider display name. */
@@ -293,6 +301,22 @@ class Settings(context: Context) {
         ds.edit { it[Keys.MIRROR_ALLOWLIST] = packages }
     }
 
+    /** Engine temp that raises WARMED UP. hypothesis: unit unverified. */
+    val engineWarmC: Flow<Int> =
+        ds.data.map { it[Keys.ENGINE_WARM_C] ?: DEFAULT_ENGINE_WARM_C }
+
+    /** Engine temp that raises ENGINE HOT. hypothesis: unit unverified. */
+    val engineHotC: Flow<Int> =
+        ds.data.map { it[Keys.ENGINE_HOT_C] ?: DEFAULT_ENGINE_HOT_C }
+
+    suspend fun setEngineWarmC(v: Int) {
+        ds.edit { it[Keys.ENGINE_WARM_C] = v }
+    }
+
+    suspend fun setEngineHotC(v: Int) {
+        ds.edit { it[Keys.ENGINE_HOT_C] = v }
+    }
+
     /** Toggle demo-mode (synthetic telemetry stream). */
     suspend fun setDemoMode(v: Boolean) {
         ds.edit { it[Keys.DEMO_MODE] = v }
@@ -345,17 +369,23 @@ class Settings(context: Context) {
         ds.edit { it[Keys.FUEL_CAPACITY_L] = litres }
     }
 
+    /** Learned km-per-bar samples for [dev.mrwick.redline.analytics.RangeModel], oldest first. */
+    val rangeSegments: Flow<List<Double>> =
+        ds.data.map { p -> p[Keys.RANGE_SEGMENTS]?.split(',')?.mapNotNull { it.toDoubleOrNull() }.orEmpty() }
+
+    suspend fun setRangeSegments(segments: List<Double>) {
+        ds.edit { it[Keys.RANGE_SEGMENTS] = segments.joinToString(",") }
+    }
+
     /** Persist the latest telemetry snapshot for the offline fuel estimate. */
     suspend fun setLastTelemetry(
         odometerKm: Int,
         fuelBars: Int?,
-        kmPerL: Double?,
         atMillis: Long = System.currentTimeMillis(),
     ) {
         ds.edit {
             it[Keys.LAST_TELEM_ODO] = odometerKm
             it[Keys.LAST_TELEM_BARS] = encodeNullableInt(fuelBars)
-            it[Keys.LAST_TELEM_KMPL] = encodeNullableDouble(kmPerL)
             it[Keys.LAST_TELEM_TMS] = atMillis
         }
     }
@@ -389,6 +419,7 @@ class Settings(context: Context) {
     /** Internal preference keys. */
     private object Keys {
         val BIKE_MAC = stringPreferencesKey("bike_mac")
+        val COMPANION_ASSOCIATION_ID = intPreferencesKey("companion_association_id")
         val RIDER_NAME = stringPreferencesKey("rider_name")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
@@ -413,12 +444,14 @@ class Settings(context: Context) {
         val FUEL_CAPACITY_L = doublePreferencesKey("fuel_capacity_l")
         val LAST_TELEM_ODO = intPreferencesKey("last_telem_odo_km")
         val LAST_TELEM_BARS = intPreferencesKey("last_telem_fuel_bars")
-        val LAST_TELEM_KMPL = doublePreferencesKey("last_telem_kmpl")
+        val RANGE_SEGMENTS = stringPreferencesKey("range_km_per_bar_segments")
         val LAST_TELEM_TMS = longPreferencesKey("last_telem_tmillis")
         /** Odometer of the latest fill at snooze time; -1 sentinel = never snoozed. */
         val REFUEL_PROMPT_SNOOZE_ODO = intPreferencesKey("refuel_prompt_snooze_odo")
 
         // Journey-detector thresholds (see Settings.journeyConfig).
+        val ENGINE_WARM_C = intPreferencesKey("engine_warm_c")
+        val ENGINE_HOT_C = intPreferencesKey("engine_hot_c")
         val JOURNEY_GAP_MAX_MIN = intPreferencesKey("journey_gap_max_min")
         val JOURNEY_MIN_SEGMENTS = intPreferencesKey("journey_min_segments")
         val JOURNEY_MIN_TOTAL_KM = intPreferencesKey("journey_min_total_km")
@@ -463,6 +496,10 @@ class Settings(context: Context) {
         /** Default fuel-tank capacity (litres) - Gixxer SF 150, user-editable. */
         const val DEFAULT_FUEL_CAPACITY_L: Double = 12.0
 
+        /** hypothesis: 60 / 110, unit unverified; read off the observed curve. See TempAlertRules. */
+        const val DEFAULT_ENGINE_WARM_C: Int = 60
+        const val DEFAULT_ENGINE_HOT_C: Int = 110
+
         /** Default journey-detector thresholds; mirror [JourneyConfig]'s own defaults. */
         const val DEFAULT_JOURNEY_GAP_MAX_MIN: Int = 120
         const val DEFAULT_JOURNEY_MIN_SEGMENTS: Int = 3
@@ -496,7 +533,6 @@ class Settings(context: Context) {
 data class LastTelemetry(
     val odometerKm: Int,
     val fuelBars: Int?,
-    val kmPerL: Double?,
     val tMillis: Long,
 )
 
