@@ -20,7 +20,7 @@ import kotlin.coroutines.resume
 
 /**
  * Sends an SOS SMS to the configured emergency contact. Includes last-known location
- * if available. No-op if no contact configured.
+ * if available. With no contact configured it sends nothing and posts an "SOS FAILED" notification.
  *
  * ASSUMED: the caller has already requested SEND_SMS and (for location) ACCESS_FINE_LOCATION
  * at runtime. We catch SecurityException defensively so a missing permission surfaces as a
@@ -34,7 +34,10 @@ class SosController(private val context: Context) {
      * with a "no location available" placeholder so the recipient at least knows to check.
      */
     fun fire(emergencyContact: String?, lastLocation: Location?) {
-        if (emergencyContact.isNullOrBlank()) return
+        if (emergencyContact.isNullOrBlank()) {
+            postFailureNotification("No emergency contact set. Add one in Safety settings.")
+            return
+        }
         val locText = lastLocation?.let {
             "https://maps.google.com/?q=${it.latitude},${it.longitude}"
         } ?: "(no location available)"
