@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Reacts to bike-link transitions: identity + welcome + DND on Ready; ride end, last-parked
+ * Reacts to bike-link transitions: identity + welcome + DND on Ready; trip-rules link-down, last-parked
  * snapshot and DND restore on disconnect; weather pause while the bike is away; and the
  * paired-bike MAC observer that drives [BleClient.connect] / [BleClient.disconnect].
  */
@@ -83,10 +83,9 @@ class LinkLifecycle(
                     -> {
                         lastWasReady = false
                         dnd.restore()
-                        // End any active ride; the watchdog would catch this in
-                        // <= 10 min, but ending immediately on disconnect gives
-                        // cleaner per-key-on ride boundaries.
-                        rideLogger.endRide()
+                        // Tell the trip rules the link is gone. A dropout never ends the
+                        // ride; TripRules ends it after the key-off window.
+                        rideLogger.onLinkDown()
                         // Snapshot phone GPS as the bike's likely parking spot.
                         // Rider can later see "Bike was last parked here" on Home.
                         scope.launch { lastParked.snapshotOnDisconnect() }

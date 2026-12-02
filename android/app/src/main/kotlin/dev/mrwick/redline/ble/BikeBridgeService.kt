@@ -25,6 +25,7 @@ import dev.mrwick.redline.location.RideLocationTracker
 import dev.mrwick.redline.nav.IdleClockGenerator
 // PARKED: Google Maps nav shelved — MapsNavSource no longer wired into NavMux.
 // import dev.mrwick.redline.nav.MapsNavSource
+import dev.mrwick.redline.nav.MapsNavSource
 import dev.mrwick.redline.nav.NavMux
 import dev.mrwick.redline.notifications.NowPlayingProvider
 import dev.mrwick.redline.system.DndController
@@ -37,6 +38,7 @@ import dev.mrwick.redline.weather.WeatherCache
 import dev.mrwick.redline.weather.WeatherProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -144,6 +146,7 @@ class BikeBridgeService : LifecycleService() {
             store = RideStore(GixxerDatabase.get(applicationContext).rideDao()),
             telemetry = TelemetryRepository.latest,
             locationTracker = rideLocationTracker,
+            routeActive = MapsNavSource.frame.map { it != null },
             onRideEnded = { rideId -> AppGraph.publishLastFinishedRideId(rideId) },
         )
         rideLogger.attach(lifecycleScope)
