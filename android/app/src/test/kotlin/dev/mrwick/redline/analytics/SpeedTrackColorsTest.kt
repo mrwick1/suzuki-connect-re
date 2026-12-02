@@ -46,10 +46,6 @@ class SpeedTrackColorsTest {
         assertEquals(100, SpeedTrackColors.THRESHOLD_MID_HOT_KMH)
     }
 
-    @Test fun `CEILING_KMH is 130`() {
-        assertEquals(130, SpeedTrackColors.CEILING_KMH)
-    }
-
     // --- colorFor: cool zone ------------------------------------------------
 
     @Test fun `colorFor negative speed returns COLOR_COOL`() {
@@ -102,13 +98,6 @@ class SpeedTrackColorsTest {
 
     @Test fun `colorFor 120 is COLOR_HOT`() {
         assertEquals(SpeedTrackColors.COLOR_HOT, SpeedTrackColors.colorFor(120))
-    }
-
-    @Test fun `colorFor at CEILING is COLOR_HOT`() {
-        assertEquals(
-            SpeedTrackColors.COLOR_HOT,
-            SpeedTrackColors.colorFor(SpeedTrackColors.CEILING_KMH),
-        )
     }
 
     @Test fun `colorFor above CEILING is COLOR_HOT`() {

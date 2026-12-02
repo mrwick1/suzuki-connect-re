@@ -2,7 +2,6 @@ package dev.mrwick.redline.ble.bridge
 
 import dev.mrwick.redline.analytics.RangeTracker
 import dev.mrwick.redline.ble.ConnectionState
-import dev.mrwick.redline.data.RideStore
 import dev.mrwick.redline.data.Settings
 import dev.mrwick.redline.nav.IdleClockGenerator
 import dev.mrwick.redline.notifications.NowPlayingProvider
@@ -55,7 +54,6 @@ class IdleScreenProducer(
     private val nowPlayingProvider: NowPlayingProvider,
     private val weatherCache: WeatherCache,
     private val idleClock: IdleClockGenerator,
-    private val rideStore: RideStore,
     private val connectionState: StateFlow<ConnectionState>,
 ) {
     private lateinit var nowPlayingOnClusterFlow: StateFlow<Boolean>

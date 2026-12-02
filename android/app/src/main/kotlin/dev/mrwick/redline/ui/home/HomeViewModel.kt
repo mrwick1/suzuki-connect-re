@@ -43,7 +43,7 @@ data class RefuelPromptUi(
 )
 
 /**
- * Computed service-schedule summary for HomeScreen's TodayHeroCard.
+ * Computed service-schedule summary for HomeScreen.
  *
  * [label] — human name of the most-urgent item (e.g. "Periodic service (engine oil)").
  * [dueInText] — e.g. "1200 km" or "Overdue 320 km". Both gates if available.

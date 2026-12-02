@@ -35,16 +35,6 @@ object SpeedTrackColors {
      */
     const val THRESHOLD_MID_HOT_KMH: Int = 100
 
-    /**
-     * Hard ceiling used for normalising segment display; speeds at or above
-     * this value are treated as if they equal this cap for rendering purposes.
-     * The bike's official top speed is ~125 km/h (ASSUMED from Suzuki India
-     * product literature — not independently verified).
-     * ASSUMED: 130 km/h is a round number that sits above the claimed top speed
-     * and gives the "hot" band a visible upper bound.
-     */
-    const val CEILING_KMH: Int = 130
-
     // --- Zone color ARGB ints (mirror of GixxerTokens telemetry spectrum) ---
 
     /**

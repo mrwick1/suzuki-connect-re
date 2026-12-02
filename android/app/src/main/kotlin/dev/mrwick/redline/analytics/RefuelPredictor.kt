@@ -58,11 +58,6 @@ object RefuelPredictor {
     // documentation; the actual km/L is passed in via [FuelTankEstimator] output
     // and is not hardcoded here.
 
-    // ASSUMED: km/bar ~= 50 km for the Gixxer SF 150.
-    // Exposed for callers that use it as a fallback pace denominator, but the
-    // preferred input is a measured daily-pace from ride history.
-    const val ASSUMED_KM_PER_BAR: Double = 50.0
-
     // Bucket thresholds in days-of-riding (not wall-clock days).
     private const val THRESHOLD_TODAY_DAYS = 1.0
     private const val THRESHOLD_ONE_DAY_DAYS = 2.0
