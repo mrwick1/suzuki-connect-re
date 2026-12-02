@@ -106,6 +106,44 @@ data class RideLocationEntity(
     val accuracyM: Float?,
 )
 
+/** Values of [RideStopEntity.kind]. */
+object StopKind {
+    /** The bike link was silent (key-off) for at least the stop threshold. */
+    const val KEY_OFF = "KEY_OFF"
+
+    /** The bike stayed at 0 km/h with the link up for at least the stop threshold. */
+    const val IDLE = "IDLE"
+}
+
+/**
+ * One stop inside a ride (chai break, fuel stop, traffic jam). [endedAtMillis] is
+ * null while the stop is open. [lat] and [lng] are the last phone GPS fix, or null
+ * when there was none.
+ */
+@Entity(
+    tableName = "ride_stops",
+    foreignKeys = [
+        ForeignKey(
+            entity = RideEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["rideId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("rideId")],
+)
+@Immutable
+data class RideStopEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val rideId: Long,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long?,
+    val lat: Double?,
+    val lng: Double?,
+    /** One of [StopKind]. */
+    val kind: String,
+)
+
 /** Outcome of [RideStore.mergeRides]. */
 sealed interface MergeResult {
     /**
@@ -232,6 +270,29 @@ interface RideDao {
     /** Fetch all GPS locations for a ride, oldest-first. */
     @Query("SELECT * FROM ride_locations WHERE rideId = :rideId ORDER BY tMillis ASC")
     suspend fun getLocations(rideId: Long): List<RideLocationEntity>
+
+    /** Most recent telemetry sample of a ride, or null when it has none. */
+    @Query("SELECT * FROM ride_samples WHERE rideId = :rideId ORDER BY tMillis DESC LIMIT 1")
+    suspend fun getLastSample(rideId: Long): RideSampleEntity?
+
+    /** Insert one stop; returns the new auto-generated id. */
+    @Insert suspend fun insertStop(stop: RideStopEntity): Long
+
+    /** Set the end time of a stop. */
+    @Query("UPDATE ride_stops SET endedAtMillis = :endedAtMillis WHERE id = :id")
+    suspend fun closeStop(id: Long, endedAtMillis: Long)
+
+    /** Delete one stop. */
+    @Query("DELETE FROM ride_stops WHERE id = :id")
+    suspend fun deleteStop(id: Long)
+
+    /** Stops of a ride, oldest-first. */
+    @Query("SELECT * FROM ride_stops WHERE rideId = :rideId ORDER BY startedAtMillis ASC")
+    suspend fun getStops(rideId: Long): List<RideStopEntity>
+
+    /** The open stop of a ride (no end time), or null. */
+    @Query("SELECT * FROM ride_stops WHERE rideId = :rideId AND endedAtMillis IS NULL ORDER BY startedAtMillis DESC LIMIT 1")
+    suspend fun getOpenStop(rideId: Long): RideStopEntity?
 }
 
 /**
@@ -532,6 +593,41 @@ class RideStore(private val dao: RideDao) {
 
     /** Fetch all GPS locations for a ride, oldest-first. */
     suspend fun getLocations(rideId: Long): List<RideLocationEntity> = dao.getLocations(rideId)
+
+    /** Most recent telemetry sample of a ride, or null. */
+    suspend fun getLastSample(rideId: Long): RideSampleEntity? = dao.getLastSample(rideId)
+
+    /** Persist a new open stop and return its id. */
+    suspend fun openStop(rideId: Long, startedAtMillis: Long, lat: Double?, lng: Double?, kind: String): Long =
+        dao.insertStop(
+            RideStopEntity(
+                rideId = rideId,
+                startedAtMillis = startedAtMillis,
+                endedAtMillis = null,
+                lat = lat,
+                lng = lng,
+                kind = kind,
+            ),
+        )
+
+    /** Set the end time of a stop. */
+    suspend fun closeStop(stopId: Long, endedAtMillis: Long) = dao.closeStop(stopId, endedAtMillis)
+
+    /** Delete a stop (used when a ride ends while the stop is still open). */
+    suspend fun deleteStop(stopId: Long) = dao.deleteStop(stopId)
+
+    /** The open stop of a ride, or null. */
+    suspend fun getOpenStop(rideId: Long): RideStopEntity? = dao.getOpenStop(rideId)
+
+    /** Stops for display: a merged parent unions its children's stops (chronological). */
+    suspend fun getStopsForView(rideId: Long): List<RideStopEntity> {
+        val ride = dao.getRide(rideId) ?: return emptyList()
+        return if (ride.isMerged) {
+            dao.getChildren(rideId).flatMap { dao.getStops(it.id) }.sortedBy { it.startedAtMillis }
+        } else {
+            dao.getStops(rideId)
+        }
+    }
 
     /**
      * Fetch GPS location tracks for every ride, keyed by ride id.

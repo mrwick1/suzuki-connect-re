@@ -10,11 +10,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /**
  * Singleton Room database for ride history.
  *
- * Schema version is 6 (v2 adds [RideLocationEntity] for GPS tracks; v3 adds
+ * Schema version is 7 (v2 adds [RideLocationEntity] for GPS tracks; v3 adds
  * [FuelFillEntity] for the manual fuel-fill log; v4 adds [RideEntity.name]
  * for auto-generated trip titles + [ServiceLogEntity] for the maintenance
  * history log; v5 adds RideEntity.parentRideId + isMerged for trip merging;
- * v6 adds RideSampleEntity.rawByte25 + engineTempC).
+ * v6 adds RideSampleEntity.rawByte25 + engineTempC; v7 adds [RideStopEntity]).
  * Destructive migration is enabled — this is acceptable pre-1.0
  * because the only persisted user data here is ride history + fuel log +
  * service log (all re-capturable / re-enterable). Settings / profile live in
@@ -31,8 +31,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RideLocationEntity::class,
         FuelFillEntity::class,
         ServiceLogEntity::class,
+        RideStopEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class GixxerDatabase : RoomDatabase() {
@@ -102,6 +103,14 @@ abstract class GixxerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v6→v7: add the `ride_stops` table. CREATE TABLE is additive, so no existing
+         * row is touched. (Placeholder: body added in the next commit.)
+         */
+        internal val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) = Unit
+        }
+
         /** Return the process-wide [GixxerDatabase], constructing it on first call. */
         fun get(context: Context): GixxerDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
@@ -109,7 +118,7 @@ abstract class GixxerDatabase : RoomDatabase() {
                 GixxerDatabase::class.java,
                 "gixxer.db",
             )
-                .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .fallbackToDestructiveMigration()
                 .build()
                 .also { INSTANCE = it }
