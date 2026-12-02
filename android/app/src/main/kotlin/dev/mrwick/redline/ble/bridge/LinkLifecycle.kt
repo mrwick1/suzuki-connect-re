@@ -2,7 +2,7 @@ package dev.mrwick.redline.ble.bridge
 
 import dev.mrwick.redline.ble.BleClient
 import dev.mrwick.redline.ble.ConnectionState
-import dev.mrwick.redline.ble.FrameWriter
+import dev.mrwick.redline.ble.link.WriteQueue
 import dev.mrwick.redline.data.Greetings
 import dev.mrwick.redline.data.Settings
 import dev.mrwick.redline.location.LastParkedTracker
@@ -28,7 +28,7 @@ class LinkLifecycle(
     private val settings: Settings,
     private val greetings: Greetings,
     private val bleClient: BleClient,
-    private val frameWriter: FrameWriter,
+    private val frameWriter: WriteQueue,
     private val weatherCache: WeatherCache,
     private val dnd: DndController,
     private val rideLogger: RideLogger,
@@ -58,9 +58,7 @@ class LinkLifecycle(
 
                         val name = settings.riderName.first()
                         val identity = IdentityFrame(name = name, isFresh = isFresh).encode()
-                        frameWriter.enqueue(
-                            FrameWriter.Entry(FrameWriter.Priority.URGENT, identity, "identity"),
-                        )
+                        frameWriter.enqueue(WriteQueue.Kind.ALERT, identity, "identity")
 
                         if (isFresh) {
                             // Welcome a531 — pick a random user-defined greeting
@@ -74,9 +72,7 @@ class LinkLifecycle(
                                 tempCelsius = tempFromByte(tbyte),
                                 suzukiWeatherCode = wcode,
                             ).encode()
-                            frameWriter.enqueue(
-                                FrameWriter.Entry(FrameWriter.Priority.URGENT, welcome, "welcome"),
-                            )
+                            frameWriter.enqueue(WriteQueue.Kind.ALERT, welcome, "welcome")
 
                             if (settings.autoDndOnConnect.first()) dnd.activate()
                         }

@@ -6,7 +6,7 @@ import java.time.LocalTime
 
 /**
  * Builds a fresh a533 HeartbeatFrame each second from current phone state + latest weather.
- * Owner (BikeBridgeService) collects the produced bytes and feeds them into FrameWriter.
+ * Owner (BikeBridgeService) collects the produced bytes and feeds them into the WriteQueue.
  */
 class HeartbeatLoop(
     private val phoneBatteryProvider: () -> Pair<Int, Boolean>, // (percent, isCharging)

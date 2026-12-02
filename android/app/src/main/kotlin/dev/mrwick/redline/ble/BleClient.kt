@@ -9,13 +9,24 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
+import dev.mrwick.redline.ble.link.GattSlot
+import dev.mrwick.redline.ble.link.LinkEvent
+import dev.mrwick.redline.ble.link.ReconnectAction
+import dev.mrwick.redline.ble.link.ReconnectPolicy
+import dev.mrwick.redline.ble.link.SilenceWatchdog
 import dev.mrwick.redline.util.AppLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -25,6 +36,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,7 +47,9 @@ import java.util.concurrent.atomic.AtomicReference
  * Single-bike BLE client. Wraps Android's BluetoothGatt with a coroutine-friendly API.
  *
  * Per Phase 1 + R3 research:
- *   - Use connectGatt(autoConnect=true) for survive-disconnect semantics (assumption A15).
+ *   - Every attempt calls connectGatt on a fresh GATT object; the old one is closed first.
+ *     Which attempt (direct, autoConnect, scan) and when comes from [ReconnectPolicy].
+ *   - [SilenceWatchdog] forces a reconnect when a Ready link goes quiet.
  *   - Subscribe to NOTIFY_CHAR_UUID; bike will not stream until we WRITE first (a536 identity).
  *   - Writes use WRITE_TYPE_DEFAULT (with response) for the 1 Hz heartbeat throughput we need (A3).
  *   - All Bluetooth* operations require BLUETOOTH_CONNECT runtime permission on API 31+.
@@ -55,7 +69,12 @@ class BleClient(private val context: Context) {
     private val _bikeInfo = MutableStateFlow<BikeInfo?>(null)
     val bikeInfo: StateFlow<BikeInfo?> = _bikeInfo.asStateFlow()
 
-    private val gattRef = AtomicReference<BluetoothGatt?>(null)
+    private val gattSlot = GattSlot<BluetoothGatt> { it.disconnect(); it.close() }
+    private val clock = { SystemClock.elapsedRealtime() }
+    private val policy = ReconnectPolicy(clock)
+    private val watchdog = SilenceWatchdog(clock)
+    private var attemptJob: Job? = null
+    private var watchdogJob: Job? = null
     private val writeMutex = Mutex()
     private val readMutex = Mutex()
     private val pendingWrite = AtomicReference<CompletableDeferred<Boolean>?>(null)
@@ -63,55 +82,37 @@ class BleClient(private val context: Context) {
     private val pendingDescriptor = AtomicReference<CompletableDeferred<Boolean>?>(null)
     private val pendingMtu = AtomicReference<CompletableDeferred<Int>?>(null)
 
-    /** Last MAC passed to [connect]; used for bounded handshake-failure reconnects. */
+    /** Last MAC passed to [connect]; every reconnect attempt targets it. */
     @Volatile private var lastMac: String? = null
-    /** Consecutive handshake failures for the current MAC; reset on Ready / MAC change. */
-    private var handshakeFailCount = 0
-    private val maxHandshakeReconnects = 3
 
     private val adapter: BluetoothAdapter? =
         (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
 
     /**
-     * Start a connection attempt to the given MAC. Returns immediately; observe `state` for progress.
-     * Safe to call repeatedly — second call disconnects the previous attempt first.
+     * Start connecting to the given MAC. Returns immediately; observe `state` for progress.
+     * Safe to call repeatedly — a second call replaces the previous attempt and restarts the retry tiers.
      */
     fun connect(mac: String) {
-        // Reset the handshake-failure budget only when the *target* changes, so
-        // an internal reconnect (same MAC) keeps counting toward the cap instead
-        // of looping forever.
-        if (mac != lastMac) handshakeFailCount = 0
         lastMac = mac
         AppLog.i(tag, "connect() mac=$mac")
-        scope.launch {
-            disconnectInternal()
-            val device: BluetoothDevice? = try {
-                adapter?.getRemoteDevice(mac)
-            } catch (e: IllegalArgumentException) {
-                AppLog.e(tag, "invalid MAC: $mac", e)
-                _state.value = ConnectionState.Failed("invalid MAC: $mac")
-                return@launch
-            }
-            if (device == null) {
-                AppLog.e(tag, "Bluetooth adapter unavailable")
-                _state.value = ConnectionState.Failed("Bluetooth adapter unavailable")
-                return@launch
-            }
-            AppLog.i(tag, "connectGatt autoConnect=true transport=LE bondState=${device.bondState}")
-            _state.value = ConnectionState.Connecting
-            val gatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                device.connectGatt(context, /* autoConnect = */ true, callback, BluetoothDevice.TRANSPORT_LE)
-            } else {
-                device.connectGatt(context, /* autoConnect = */ true, callback)
-            }
-            gattRef.set(gatt)
-        }
+        scheduleAttempt(synchronized(policy) { policy.begin() })
     }
 
-    /** Tear down the connection. Idempotent. */
+    /** Tear down the connection and stop retrying. Idempotent. */
     fun disconnect() {
         AppLog.i(tag, "disconnect()")
         scope.launch { disconnectInternal() }
+    }
+
+    /**
+     * Drop the current link and let [ReconnectPolicy] pick the next attempt.
+     * Used when a Ready link is dead but the stack did not say so (silent bike, stuck writes).
+     * No-op unless Ready.
+     */
+    fun reconnect(reason: String) {
+        if (_state.value !is ConnectionState.Ready) return
+        AppLog.w(tag, "reconnect: $reason")
+        linkLost(gattSlot.value, LOCAL_FAILURE, LinkEvent.ConnectFailed(null))
     }
 
     /** Release resources permanently. After close(), this client can't be reused. */
@@ -136,41 +137,134 @@ class BleClient(private val context: Context) {
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
-    private suspend fun disconnectInternal() {
-        val gatt = gattRef.getAndSet(null) ?: return
-        try {
-            gatt.disconnect()
-            gatt.close()
-        } catch (t: Throwable) {
-            Log.w(tag, "disconnect threw", t)
-        }
+    private fun disconnectInternal() {
+        synchronized(this) { attemptJob?.cancel(); watchdogJob?.cancel() }
+        watchdog.onNotReady()
+        if (!gattSlot.drop() && _state.value is ConnectionState.Idle) return
         _state.value = ConnectionState.Idle
     }
 
-    /**
-     * A handshake step failed. The link layer is up but the GATT handshake
-     * didn't complete, and `autoConnect` only retries the *link* on a
-     * Disconnected — so without this a transient handshake hiccup (e.g. a
-     * CCC-ack timeout) would leave the app permanently stuck until the user
-     * re-toggles the bike MAC. Tear down and reconnect with linear backoff,
-     * bounded by [maxHandshakeReconnects] so a genuinely-wrong device doesn't
-     * spin forever; falls through to [ConnectionState.Failed] once exhausted.
-     * The counter resets on a successful Ready or a MAC change.
-     */
-    private fun failHandshake(reason: String) {
-        val mac = lastMac
-        if (mac != null && handshakeFailCount < maxHandshakeReconnects) {
-            handshakeFailCount++
-            val backoff = 1_500L * handshakeFailCount
-            AppLog.w(tag, "handshake failed ($reason) — reconnect ${handshakeFailCount}/$maxHandshakeReconnects in ${backoff}ms")
-            scope.launch {
-                disconnectInternal()
-                delay(backoff)
-                connect(mac)
+    /** Replace any pending attempt with [action]: wait its delay, connect fresh, then fail it on timeout. */
+    @Synchronized
+    private fun scheduleAttempt(action: ReconnectAction) {
+        attemptJob?.cancel()
+        attemptJob = scope.launch {
+            if (action.delayMs > 0) delay(action.delayMs)
+            val mac = lastMac ?: return@launch
+            runAttempt(action, mac)
+        }
+    }
+
+    private suspend fun runAttempt(action: ReconnectAction, mac: String) {
+        val device: BluetoothDevice? = try {
+            adapter?.getRemoteDevice(mac)
+        } catch (e: IllegalArgumentException) {
+            AppLog.e(tag, "invalid MAC: $mac", e)
+            gattSlot.drop()
+            _state.value = ConnectionState.Failed("invalid MAC: $mac")
+            return
+        }
+        if (device == null) {
+            AppLog.e(tag, "Bluetooth adapter unavailable")
+            gattSlot.drop()
+            _state.value = ConnectionState.Failed("Bluetooth adapter unavailable")
+            return
+        }
+        _state.value = ConnectionState.Connecting
+        var timeoutMs = action.attemptTimeoutMs
+        if (action.mode == ReconnectAction.Mode.SCAN) {
+            gattSlot.drop()
+            if (!scanFor(mac, action.attemptTimeoutMs ?: ReconnectPolicy.SCAN_TIMEOUT_MS)) {
+                AppLog.w(tag, "scan: bike not seen")
+                linkLost(null, LOCAL_FAILURE, LinkEvent.ConnectFailed(null))
+                return
             }
-        } else {
-            AppLog.e(tag, "handshake failed ($reason) — giving up after $handshakeFailCount retries")
-            _state.value = ConnectionState.Failed(reason)
+            timeoutMs = ReconnectPolicy.DIRECT_ATTEMPT_TIMEOUT_MS
+        }
+        val autoConnect = action.autoConnect
+        AppLog.i(tag, "connectGatt mode=${action.mode} autoConnect=$autoConnect transport=LE bondState=${device.bondState}")
+        // Close the old GATT, then connect on a new object. A reused GATT never recovers from some stack errors.
+        gattSlot.connectFresh {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                device.connectGatt(context, autoConnect, callback, BluetoothDevice.TRANSPORT_LE)
+            } else {
+                device.connectGatt(context, autoConnect, callback)
+            }
+        }
+        if (timeoutMs == null) return
+        delay(timeoutMs)
+        if (_state.value is ConnectionState.Connecting) {
+            AppLog.w(tag, "attempt ${action.mode} timed out after ${timeoutMs}ms")
+            linkLost(gattSlot.value, LOCAL_FAILURE, LinkEvent.ConnectFailed(null))
+        }
+    }
+
+    /** One scan filtered by [mac]. True if the bike was seen within [timeoutMs]. */
+    private suspend fun scanFor(mac: String, timeoutMs: Long): Boolean {
+        val scanner = adapter?.bluetoothLeScanner ?: return false
+        val seen = CompletableDeferred<Boolean>()
+        val cb = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) { seen.complete(true) }
+            override fun onScanFailed(errorCode: Int) {
+                AppLog.w(tag, "scan failed errorCode=$errorCode")
+                seen.complete(false)
+            }
+        }
+        val filter = ScanFilter.Builder().setDeviceAddress(mac).build()
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        return try {
+            scanner.startScan(listOf(filter), settings, cb)
+            withTimeoutOrNull(timeoutMs) { seen.await() } ?: false
+        } catch (t: Throwable) {
+            AppLog.w(tag, "scan threw: ${t.message}")
+            false
+        } finally {
+            try { scanner.stopScan(cb) } catch (_: Throwable) { }
+        }
+    }
+
+    /**
+     * The link is gone or an attempt failed. Close [gatt] (if it is still the live one), publish
+     * Disconnected and ask the policy for the next attempt. A stale [gatt] (already replaced) is ignored.
+     */
+    private fun linkLost(gatt: BluetoothGatt?, status: Int, event: LinkEvent) {
+        if (gatt != null && gatt !== gattSlot.value) return
+        synchronized(this) { watchdogJob?.cancel() }
+        watchdog.onNotReady()
+        gattSlot.drop()
+        _state.value = ConnectionState.Disconnected(status)
+        val next = synchronized(policy) { policy.onEvent(event) } ?: return
+        AppLog.w(tag, "retry: ${next.mode} in ${next.delayMs}ms (status=$status)")
+        scheduleAttempt(next)
+    }
+
+    /**
+     * A handshake step failed. The link layer is up but the GATT handshake didn't complete.
+     * Close the GATT and let [ReconnectPolicy] schedule a fresh attempt. Retries do not stop:
+     * after an hour without Ready the policy falls to deep sleep (autoConnect only).
+     */
+    private fun failHandshake(gatt: BluetoothGatt, reason: String) {
+        AppLog.w(tag, "handshake failed ($reason)")
+        linkLost(gatt, LOCAL_FAILURE, LinkEvent.ConnectFailed(null))
+    }
+
+    /** Ready: reset the retry tiers and watch for a silent link. */
+    private fun markReady() {
+        synchronized(policy) { policy.onEvent(LinkEvent.Ready) }
+        _state.value = ConnectionState.Ready
+        watchdog.onReady()
+        synchronized(this) {
+            watchdogJob?.cancel()
+            watchdogJob = scope.launch {
+                while (isActive) {
+                    val remaining = watchdog.remainingMs() ?: break
+                    if (remaining == 0L) {
+                        reconnect("no a537 for ${SilenceWatchdog.SILENCE_TIMEOUT_MS}ms")
+                        break
+                    }
+                    delay(remaining)
+                }
+            }
         }
     }
 
@@ -185,7 +279,7 @@ class BleClient(private val context: Context) {
             return false
         }
         return writeMutex.withLock {
-            val gatt = gattRef.get() ?: run {
+            val gatt = gattSlot.value ?: run {
                 AppLog.w(tag, "write: no gatt (state=${_state.value})")
                 return@withLock false
             }
@@ -305,19 +399,19 @@ class BleClient(private val context: Context) {
             ?.getCharacteristic(SuzukiGatt.NOTIFY_CHAR_UUID)
         if (notifyChar == null) {
             AppLog.e(tag, "notify characteristic 0xFFF2 missing")
-            failHandshake("notify characteristic 0xFFF2 missing")
+            failHandshake(gatt, "notify characteristic 0xFFF2 missing")
             return
         }
         val enabled = gatt.setCharacteristicNotification(notifyChar, true)
         AppLog.i(tag, "setCharacteristicNotification(0xFFF2)=$enabled")
         if (!enabled) {
-            failHandshake("setCharacteristicNotification failed")
+            failHandshake(gatt, "setCharacteristicNotification failed")
             return
         }
         val ccc = notifyChar.getDescriptor(SuzukiGatt.CCC_DESCRIPTOR_UUID)
         if (ccc == null) {
             AppLog.e(tag, "CCC descriptor missing on 0xFFF2; cannot enable notify")
-            failHandshake("CCC descriptor missing")
+            failHandshake(gatt, "CCC descriptor missing")
             return
         }
 
@@ -356,15 +450,15 @@ class BleClient(private val context: Context) {
             delay(300)
         }
         if (!cccOk) {
-            failHandshake("CCC descriptor write did not ack")
+            failHandshake(gatt, "CCC descriptor write did not ack")
             return
         }
         AppLog.i(tag, "CCC notify-enable ack received — handshake clear to send")
 
         // (5) Mark Ready. BikeBridgeService's state collector reacts immediately by
         // enqueueing the a536 identity frame to URGENT, which the drain writes next.
-        handshakeFailCount = 0
-        _state.value = ConnectionState.Ready
+        if (gattSlot.value !== gatt) return // link dropped during the handshake; linkLost already ran
+        markReady()
         AppLog.i(tag, "Ready — bike connected and notify subscription armed")
 
         // (6) Background device-info read.
@@ -446,15 +540,21 @@ class BleClient(private val context: Context) {
                 else -> "state=$newState"
             }
             AppLog.i(tag, "onConnectionStateChange status=$status (${gattStatusName(status)}) newState=$nState")
+            if (gatt !== gattSlot.value) {
+                AppLog.d(tag, "ignoring callback from a replaced gatt")
+                return
+            }
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
+                    synchronized(policy) { policy.onEvent(LinkEvent.Connected) }
+                    synchronized(this@BleClient) { attemptJob?.cancel() } // connected: the attempt timeout no longer applies
                     _state.value = ConnectionState.Discovering
                     val ok = gatt.discoverServices()
                     AppLog.i(tag, "discoverServices started=$ok")
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
-                    _state.value = ConnectionState.Disconnected(status)
-                    AppLog.w(tag, "disconnected (autoConnect will retry); status=$status (${gattStatusName(status)})")
+                    AppLog.w(tag, "disconnected; status=$status (${gattStatusName(status)})")
+                    linkLost(gatt, status, LinkEvent.Disconnected(status))
                 }
             }
         }
@@ -462,7 +562,7 @@ class BleClient(private val context: Context) {
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 AppLog.e(tag, "service discovery failed status=$status (${gattStatusName(status)})")
-                failHandshake("service discovery failed status=$status")
+                failHandshake(gatt, "service discovery failed status=$status")
                 return
             }
             val services = gatt.services.joinToString(", ") { it.uuid.toString().substring(0, 8) }
@@ -516,15 +616,21 @@ class BleClient(private val context: Context) {
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
             if (characteristic.uuid == SuzukiGatt.NOTIFY_CHAR_UUID) {
                 @Suppress("DEPRECATION")
-                characteristic.value?.let { _notifications.tryEmit(it.copyOf()) }
+                characteristic.value?.let { deliver(it.copyOf()) }
             }
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
             if (characteristic.uuid == SuzukiGatt.NOTIFY_CHAR_UUID) {
-                _notifications.tryEmit(value.copyOf())
+                deliver(value.copyOf())
             }
         }
+    }
+
+    /** Type `'7'` frames (0xA5 0x37) feed the silence watchdog. Every notify goes to subscribers. */
+    private fun deliver(bytes: ByteArray) {
+        if (bytes.size > 1 && bytes[0] == 0xA5.toByte() && bytes[1] == 0x37.toByte()) watchdog.onFrame7()
+        _notifications.tryEmit(bytes)
     }
 
     /** Friendly name for a [BluetoothStatusCodes] return from `writeCharacteristic`
@@ -562,3 +668,5 @@ class BleClient(private val context: Context) {
         else -> "$status"
     }
 }
+
+private const val LOCAL_FAILURE = -1 // not a stack status: handshake failure, attempt timeout, silence, stuck writes

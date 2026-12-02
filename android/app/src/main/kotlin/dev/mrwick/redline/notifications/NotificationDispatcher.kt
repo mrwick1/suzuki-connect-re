@@ -4,7 +4,7 @@ import android.content.Context
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import dev.mrwick.redline.app.AppGraph
-import dev.mrwick.redline.ble.FrameWriter
+import dev.mrwick.redline.ble.link.WriteQueue
 import dev.mrwick.redline.data.Settings
 // PARKED (2026-06-04): Google Maps navigation is shelved.
 // import dev.mrwick.redline.nav.GoogleMapsParser
@@ -93,12 +93,12 @@ object NotificationDispatcher {
             // Dedup: Android re-posts the same call notification on update; we only want one cluster ping per call.
             if (!Dedup.firstTime("call:$title")) return
             val frame = CallFrame(number = title.take(20), isWhatsapp = false, state = 0x31).encode()
-            scope.launch { AppGraph.frameWriter?.enqueue(FrameWriter.Entry(FrameWriter.Priority.URGENT, frame, "call")) }
+            scope.launch { AppGraph.frameWriter?.enqueue(WriteQueue.Kind.ALERT, frame, "call") }
             callsSeen[title] = System.currentTimeMillis()
         } else if ("missed" in text || "missed" in title.lowercase()) {
             if (!Dedup.firstTime("missed:$title")) return
             val frame = MissedCallFrame(name = title.take(18), missedCount = 1, isWhatsapp = false).encode()
-            scope.launch { AppGraph.frameWriter?.enqueue(FrameWriter.Entry(FrameWriter.Priority.URGENT, frame, "missed")) }
+            scope.launch { AppGraph.frameWriter?.enqueue(WriteQueue.Kind.ALERT, frame, "missed") }
         }
     }
 
@@ -119,7 +119,7 @@ object NotificationDispatcher {
             silenced = true,
             typeByte = if (isSms) 0x4E else 0x57, // 'N' for SMS, 'W' for everything-else (WhatsApp-style)
         ).encode()
-        scope.launch { AppGraph.frameWriter?.enqueue(FrameWriter.Entry(FrameWriter.Priority.URGENT, frame, "sms/${sbn.packageName}")) }
+        scope.launch { AppGraph.frameWriter?.enqueue(WriteQueue.Kind.ALERT, frame, "sms/${sbn.packageName}") }
     }
 
     private val PHONE_PACKAGES = setOf(

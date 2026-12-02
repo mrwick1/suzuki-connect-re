@@ -5,21 +5,23 @@ import dev.mrwick.redline.app.AppGraph
 import dev.mrwick.redline.ble.BleClient
 import dev.mrwick.redline.ble.ConnectionState
 import dev.mrwick.redline.ble.FrameEvent
-import dev.mrwick.redline.ble.FrameWriter
 import dev.mrwick.redline.ble.HeartbeatLoop
+import dev.mrwick.redline.ble.link.WriteQueue
 import dev.mrwick.redline.nav.NavMux
 import dev.mrwick.redline.util.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** Producers (heartbeat, nav) -> [FrameWriter] queue -> BLE write drain. */
+/** Producers (heartbeat, nav) -> [WriteQueue] -> BLE write drain. */
 class FramePumps(
     private val bleClient: BleClient,
-    private val frameWriter: FrameWriter,
+    private val frameWriter: WriteQueue,
     private val heartbeatLoop: HeartbeatLoop,
     private val navMux: NavMux,
 ) {
@@ -37,12 +39,12 @@ class FramePumps(
             while (isActive) {
                 bleClient.state.first { it is ConnectionState.Ready }
                 val bytes = heartbeatLoop.buildFrame().encode()
-                frameWriter.enqueue(FrameWriter.Entry(FrameWriter.Priority.HEARTBEAT, bytes, "hb"))
+                frameWriter.enqueue(WriteQueue.Kind.STATUS, bytes, "hb")
                 delay(HeartbeatLoop.HEARTBEAT_INTERVAL_MS)
             }
         }
 
-        // Nav producer -> writer queue (only when changed; FrameWriter dedupes by content)
+        // Nav producer -> writer queue (only when changed; distinctUntilChanged below)
         // PERF: gate the BLE write on Ready — NavMux keeps producing (idle clock
         // ticks forward locally), but we don't push to the radio when the link
         // can't deliver.
@@ -57,7 +59,7 @@ class FramePumps(
                 val ready = bleClient.state.value is ConnectionState.Ready
                 Log.i(tag, "nav frame: maneuver=${nav.maneuverId} dist=${nav.distNext}${nav.distNextUnit} ready=$ready")
                 if (ready) {
-                    frameWriter.enqueue(FrameWriter.Entry(FrameWriter.Priority.NAV, bytes, "nav"))
+                    frameWriter.enqueue(WriteQueue.Kind.NAV, bytes, "nav")
                 } else {
                     AppGraph.frameStream.emit(
                         FrameEvent(FrameEvent.Direction.TX, bytes, note = "nav-preview"),
@@ -73,7 +75,7 @@ class FramePumps(
         // mostly catches in-flight frames enqueued just before a disconnect.
         scope.launch {
             while (true) {
-                val entry = frameWriter.take()
+                val entry = frameWriter.next()
                 if (bleClient.state.value !is ConnectionState.Ready) {
                     // Hold the dequeued entry *locally* until Ready rather than
                     // re-enqueueing it: re-enqueue would re-run NAV dedup and could
@@ -87,13 +89,23 @@ class FramePumps(
                     }
                     if (bleClient.state.value !is ConnectionState.Ready) {
                         AppLog.d(tag, "writer: dropping stale ${entry.note} (link not Ready after ${waitedMs}ms)")
+                        frameWriter.discard()
                         continue
                     }
                 }
-                val ok = bleClient.write(entry.frame)
+                val ok = withTimeoutOrNull(WriteQueue.WRITE_TIMEOUT_MS) { bleClient.write(entry.frame) } ?: false
+                frameWriter.onWriteResult(ok)
                 AppGraph.frameStream.emit(FrameEvent(FrameEvent.Direction.TX, entry.frame, note = entry.note))
                 if (!ok) AppLog.w(tag, "writer: write failed for ${entry.note} (type=0x${"%02x".format(entry.frame[1].toInt() and 0xFF)})")
                 else AppLog.i(tag, "writer: TX ${entry.note} type=0x${"%02x".format(entry.frame[1].toInt() and 0xFF)}")
+            }
+        }
+
+        // Writes refused or timing out for STUCK_AFTER_MS: the link is dead. Drop it and let the policy reconnect.
+        scope.launch {
+            frameWriter.stuck.filter { it }.collect {
+                bleClient.reconnect("writes failing for ${WriteQueue.STUCK_AFTER_MS}ms")
+                frameWriter.reset()
             }
         }
     }

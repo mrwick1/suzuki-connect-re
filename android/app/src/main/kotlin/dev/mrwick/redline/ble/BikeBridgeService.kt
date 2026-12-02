@@ -2,6 +2,7 @@ package dev.mrwick.redline.ble
 
 import android.content.Intent
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import dev.mrwick.redline.app.AppGraph
@@ -14,6 +15,7 @@ import dev.mrwick.redline.ble.bridge.LinkLifecycle
 import dev.mrwick.redline.ble.bridge.ServiceNotifications
 import dev.mrwick.redline.ble.bridge.TelemetryPipeline
 import dev.mrwick.redline.ble.bridge.scheduleRestartAlarm
+import dev.mrwick.redline.ble.link.WriteQueue
 import dev.mrwick.redline.data.GixxerDatabase
 import dev.mrwick.redline.data.Greetings
 import dev.mrwick.redline.data.RideStore
@@ -86,7 +88,7 @@ class BikeBridgeService : LifecycleService() {
 
         // Keep the foreground notification text in sync with the connection lifecycle.
         notifications.start(lifecycleScope, bleClient.state)
-        val frameWriter = FrameWriter()
+        val frameWriter = WriteQueue({ SystemClock.elapsedRealtime() }, { AppLog.w(tag, it) })
         phoneState = PhoneState(applicationContext).also { it.start() }
         val idleClock = IdleClockGenerator()
         val nowPlayingProvider = NowPlayingProvider(applicationContext)
