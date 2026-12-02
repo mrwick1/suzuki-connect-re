@@ -126,11 +126,15 @@ class WriteQueue(
     }
 
     companion object {
-        /** Own constant per the W3-1 task. hypothesis: 1 s is enough for one 30-byte write with response. */
-        const val WRITE_TIMEOUT_MS = 1_000L
+        /**
+         * Must exceed BleClient.write's own bounds: up to 2 s of BUSY retries plus a 2 s ack wait.
+         * The BUSY window after the handshake is about 1 s (diag log, see BleClient.write), and the
+         * identity frame must survive it. A shorter outer timeout cancels that write.
+         */
+        const val WRITE_TIMEOUT_MS = 4_500L
 
-        /** Own constant per the W3-1 task. hypothesis: 3 s of failed writes means the link is dead. */
-        const val STUCK_AFTER_MS = 3_000L
+        /** hypothesis: two full timed-out writes in a row (9 s) mean the link is dead. */
+        const val STUCK_AFTER_MS = 2 * WRITE_TIMEOUT_MS
 
         /** Same cap as the old FrameWriter URGENT channel. hypothesis: 32 alerts is far more than a ride produces. */
         const val ALERT_CAP = 32

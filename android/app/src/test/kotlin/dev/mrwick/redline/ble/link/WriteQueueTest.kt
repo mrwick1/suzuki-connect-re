@@ -113,14 +113,14 @@ class WriteQueueTest {
     }
 
     @Test
-    fun `stuck after 3 s of continuous failures and not before`() = runTest {
+    fun `stuck after STUCK_AFTER_MS of continuous failures and not before`() = runTest {
         val logs = mutableListOf<String>()
         val q = queue(logs)
-        // Three 1 s timeouts back to back: failures span t=0..3 s.
+        // Three timeouts back to back: failures span 0..3 x WRITE_TIMEOUT_MS.
         repeat(3) { q.enqueue(Kind.STATUS, f(it), "hb$it"); q.next(); advanceTimeBy(WriteQueue.WRITE_TIMEOUT_MS)
             if (it < 2) { assertFalse("t=${currentTime}", q.stuck.value) } }
         q.enqueue(Kind.STATUS, f(9), "last")
-        q.next() // releases the third timeout, evaluates the streak (3 s)
+        q.next() // releases the third timeout, evaluates the streak
         assertTrue(q.stuck.value)
         assertTrue(logs.any { it.contains("link stuck") })
     }
@@ -129,12 +129,12 @@ class WriteQueueTest {
     fun `refused writes also count and one good write clears stuck`() = runTest {
         val q = queue()
         q.enqueue(Kind.STATUS, f(1), "a"); q.next(); q.onWriteResult(false)
-        advanceTimeBy(1_500)
+        advanceTimeBy(WriteQueue.STUCK_AFTER_MS / 2)
         q.enqueue(Kind.STATUS, f(2), "b"); q.next(); q.onWriteResult(false)
-        assertFalse(q.stuck.value) // 1.5 s since first failure
-        advanceTimeBy(1_500)
+        assertFalse(q.stuck.value) // half of STUCK_AFTER_MS since first failure
+        advanceTimeBy(WriteQueue.STUCK_AFTER_MS / 2)
         q.enqueue(Kind.STATUS, f(3), "c"); q.next(); q.onWriteResult(false)
-        assertTrue(q.stuck.value) // 3 s since first failure
+        assertTrue(q.stuck.value) // STUCK_AFTER_MS since first failure
         q.enqueue(Kind.STATUS, f(4), "d"); q.next(); q.onWriteResult(true)
         assertFalse(q.stuck.value)
     }
