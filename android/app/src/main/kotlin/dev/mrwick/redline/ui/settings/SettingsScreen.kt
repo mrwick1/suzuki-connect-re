@@ -1,5 +1,9 @@
 package dev.mrwick.redline.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,7 +26,17 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -44,6 +58,14 @@ fun SettingsScreen(
     onOpenDeveloper: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
+    val ctx = LocalContext.current
+    var exempt by remember { mutableStateOf(isBatteryExempt(ctx)) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) exempt = isBatteryExempt(ctx) }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -55,6 +77,26 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
+        }
+        if (!exempt) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Battery optimization", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Android may stop the bike link in the background. Exempt REDLINE so it can reconnect when the ignition is on.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = {
+                            ctx.startActivity(
+                                Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }) { Text("Allow") }
+                    }
+                }
+            }
         }
         item {
             SettingsNavRow(
@@ -138,3 +180,7 @@ private fun SettingsNavRow(
         }
     }
 }
+
+private fun isBatteryExempt(ctx: android.content.Context): Boolean =
+    (ctx.getSystemService(android.content.Context.POWER_SERVICE) as PowerManager)
+        .isIgnoringBatteryOptimizations(ctx.packageName)

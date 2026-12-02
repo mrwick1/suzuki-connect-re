@@ -130,4 +130,15 @@ class ReconnectPolicyTest {
         now += FAST_TIER_MS
         assertEquals(TIER2_DELAY_MS, policy.onEvent(fail)!!.delayMs)
     }
+
+    @Test
+    fun `enterDeepSleep is deep sleep at once and failures stay there`() {
+        policy.begin()
+        val a = policy.enterDeepSleep()
+        assertEquals(Mode.DEEP_SLEEP, a.mode)
+        assertEquals(0L, a.delayMs)
+        assertNull(a.attemptTimeoutMs)
+        now += 1_000
+        assertEquals(Mode.DEEP_SLEEP, policy.onEvent(fail)!!.mode)
+    }
 }
