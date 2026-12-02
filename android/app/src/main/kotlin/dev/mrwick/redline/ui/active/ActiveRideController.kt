@@ -17,7 +17,8 @@ import kotlinx.coroutines.launch
  *
  *  - [isActive] flips to true when speed > 5 km/h for 3 consecutive seconds.
  *  - [isActive] flips to false 30 seconds after speed drops to 0 (or when
- *    [dismiss] is called, which suppresses activation until the next motion event).
+ *    [dismiss] is called, which suppresses activation until speed has been 0
+ *    for 30 seconds).
  *  - [currentSpeedKmh] mirrors the latest reported speed (null when disconnected).
  *
  * The state machine runs on a background coroutine scoped to the process — it starts
@@ -38,21 +39,7 @@ object ActiveRideController {
     /** Latest reported speed in km/h; null when no telemetry is available. */
     val currentSpeedKmh: StateFlow<Int?> = _currentSpeedKmh.asStateFlow()
 
-    // Internal counters for the state machine.
-    // aboveThresholdTicks: consecutive ticks where speed > SPEED_THRESHOLD_KMH
-    // belowThresholdTicks: consecutive ticks where speed == 0 (after being active)
-    // dismissed: set by dismiss(); cleared on the next above-threshold event
-    private var aboveThresholdTicks = 0
-    private var belowThresholdTicks = 0
-    private var dismissed = false
-
-    private const val SPEED_THRESHOLD_KMH = 5
-    /** Consecutive seconds above threshold before isActive flips true. */
-    private const val ACTIVATE_TICKS = 3
-    /** Seconds at speed 0 before isActive flips false. */
-    private const val DEACTIVATE_TICKS = 30
-    /** Polling cadence for the state-machine loop (ms). */
-    private const val TICK_MS = 1_000L
+    private val state = ActiveRideState()
 
     init {
         scope.launch {
@@ -60,57 +47,73 @@ object ActiveRideController {
             // advance the state machine.
             while (true) {
                 val frame = TelemetryRepository.latest.value
-                val speed = frame?.speedKmh ?: 0
-
                 _currentSpeedKmh.value = frame?.speedKmh
-
-                when {
-                    // Speed above threshold: count up toward activation
-                    speed > SPEED_THRESHOLD_KMH -> {
-                        belowThresholdTicks = 0
-                        aboveThresholdTicks++
-                        if (aboveThresholdTicks >= ACTIVATE_TICKS) {
-                            if (dismissed) {
-                                // New motion after dismiss — clear the dismissed flag
-                                // so the next ACTIVATE_TICKS streak can re-arm.
-                                dismissed = false
-                            }
-                            if (!dismissed && !_isActive.value) {
-                                _isActive.value = true
-                            }
-                        }
-                    }
-                    // Speed at 0 while active: count down toward deactivation
-                    speed == 0 && _isActive.value -> {
-                        aboveThresholdTicks = 0
-                        belowThresholdTicks++
-                        if (belowThresholdTicks >= DEACTIVATE_TICKS) {
-                            _isActive.value = false
-                            belowThresholdTicks = 0
-                        }
-                    }
-                    // Speed at 0 while inactive — just reset counters
-                    else -> {
-                        aboveThresholdTicks = 0
-                        belowThresholdTicks = 0
-                    }
-                }
-
+                state.tick(frame?.speedKmh ?: 0)
+                _isActive.value = state.isActive
                 delay(TICK_MS)
             }
         }
     }
 
     /**
-     * Forces [isActive] to false and suppresses re-activation until the next
-     * motion event (speed > threshold) is detected.
+     * Forces [isActive] to false and suppresses re-activation until speed has
+     * been 0 for the full idle window (one ride = one dismiss).
      *
      * Called by the user single-tapping the active-ride overlay to dismiss it.
      */
     fun dismiss() {
-        dismissed = true
+        state.dismiss()
         _isActive.value = false
-        aboveThresholdTicks = 0
-        belowThresholdTicks = 0
+    }
+
+    private const val TICK_MS = 1_000L
+}
+
+/**
+ * Pure active-ride state machine, advanced once per second by [tick]. Split
+ * out of [ActiveRideController] so it can be unit-tested without coroutines.
+ */
+internal class ActiveRideState {
+    var isActive = false
+        private set
+    private var aboveTicks = 0
+    private var idleTicks = 0
+    private var dismissed = false
+
+    fun tick(speedKmh: Int) {
+        when {
+            speedKmh > SPEED_THRESHOLD_KMH -> {
+                idleTicks = 0
+                aboveTicks++
+                if (aboveTicks >= ACTIVATE_TICKS && !dismissed) isActive = true
+            }
+            speedKmh == 0 -> {
+                aboveTicks = 0
+                if (isActive || dismissed) {
+                    idleTicks++
+                    if (idleTicks >= DEACTIVATE_TICKS) {
+                        isActive = false
+                        dismissed = false
+                        idleTicks = 0
+                    }
+                }
+            }
+            else -> aboveTicks = 0
+        }
+    }
+
+    fun dismiss() {
+        dismissed = true
+        isActive = false
+        aboveTicks = 0
+        idleTicks = 0
+    }
+
+    private companion object {
+        const val SPEED_THRESHOLD_KMH = 5
+        /** Consecutive seconds above threshold before isActive flips true. */
+        const val ACTIVATE_TICKS = 3
+        /** Seconds at speed 0 before isActive flips false (and dismiss clears). */
+        const val DEACTIVATE_TICKS = 30
     }
 }
