@@ -66,11 +66,11 @@ class RideMergeStoreTest {
         // Three contiguous segments: odo 100→110→140→150. Appended sample speeds
         // (40/80/60) set each child's running max; merged parent max = 80.
         val a = seedRide(1_000L, 2_000L, 100, 110, fuelStart = 5, fuelEnd = 5)
-        store.appendSample(a, 1_500L, speedKmh = 40, odometerKm = 105, tripA = 0.0, tripB = 0.0, fuelBars = 5, fuelEconKml = null)
+        store.appendSample(a, 1_500L, speedKmh = 40, odometerKm = 105, tripA = 0.0, tripB = 0.0, fuelBars = 5, rawByte25 = null, engineTempC = null)
         val b = seedRide(3_000L, 4_000L, 110, 140, fuelStart = 5, fuelEnd = 4)
-        store.appendSample(b, 3_500L, speedKmh = 80, odometerKm = 125, tripA = 0.0, tripB = 0.0, fuelBars = 5, fuelEconKml = null)
+        store.appendSample(b, 3_500L, speedKmh = 80, odometerKm = 125, tripA = 0.0, tripB = 0.0, fuelBars = 5, rawByte25 = null, engineTempC = null)
         val c = seedRide(5_000L, 6_000L, 140, 150, fuelStart = 4, fuelEnd = 4)
-        store.appendSample(c, 5_500L, speedKmh = 60, odometerKm = 145, tripA = 0.0, tripB = 0.0, fuelBars = 4, fuelEconKml = null)
+        store.appendSample(c, 5_500L, speedKmh = 60, odometerKm = 145, tripA = 0.0, tripB = 0.0, fuelBars = 4, rawByte25 = null, engineTempC = null)
 
         val result = store.mergeRides(listOf(c, a, b)) // deliberately unsorted
         assertTrue(result is MergeResult.Success)
@@ -138,9 +138,9 @@ class RideMergeStoreTest {
 
     @Test fun getSamplesForViewUnionsChildren() = runBlocking {
         val a = seedRide(1_000L, 2_000L, 100, 110)
-        store.appendSample(a, 1_500L, speedKmh = 40, odometerKm = 105, tripA = 0.0, tripB = 0.0, fuelBars = null, fuelEconKml = null)
+        store.appendSample(a, 1_500L, speedKmh = 40, odometerKm = 105, tripA = 0.0, tripB = 0.0, fuelBars = null, rawByte25 = null, engineTempC = null)
         val b = seedRide(3_000L, 4_000L, 110, 120)
-        store.appendSample(b, 3_500L, speedKmh = 80, odometerKm = 115, tripA = 0.0, tripB = 0.0, fuelBars = null, fuelEconKml = null)
+        store.appendSample(b, 3_500L, speedKmh = 80, odometerKm = 115, tripA = 0.0, tripB = 0.0, fuelBars = null, rawByte25 = null, engineTempC = null)
         val parentId = (store.mergeRides(listOf(a, b)) as MergeResult.Success).parentId
 
         val viewSamples = store.getSamplesForView(parentId)

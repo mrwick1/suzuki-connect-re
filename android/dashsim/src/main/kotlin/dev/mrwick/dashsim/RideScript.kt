@@ -51,9 +51,8 @@ class RideScript(multiplier: Int = 1, private val startOdometerKm: Int = 12_000)
             tripAKm = tenthsKm(meters - tripAStartMeters),
             tripBKm = tenthsKm(meters),
             fuelBars = (6 - (meters / 1000 / KM_PER_FUEL_BAR).toInt()).coerceAtLeast(1),
-            fuelEconKml = null, // bytes 25-27 = FF FF FF; byte 25 is patched below
+            rawByte25 = warmUp(simSeconds),
         ).encode()
-        buf[25] = warmUp(simSeconds).toByte()
         return TelemetryFrame.decode(finalize(buf))
     }
 

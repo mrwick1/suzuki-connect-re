@@ -85,7 +85,7 @@ fun DashboardScreen(
                 TripTile("TRIP A", t?.tripAKm, Modifier.weight(1f))
                 TripTile("TRIP B", t?.tripBKm, Modifier.weight(1f))
             }
-            FuelEconomyTile(t)
+            EngineTempTile(t)
             if (history.size >= 2) SpeedHistoryTile(history)
         }
     }
@@ -169,15 +169,19 @@ private fun TripTile(label: String, value: Double?, modifier: Modifier) {
 }
 
 @Composable
-private fun FuelEconomyTile(t: TelemetryFrame?) {
-    val econ = t?.fuelEconKmlV2
+private fun EngineTempTile(t: TelemetryFrame?) {
+    val temp = t?.engineTempC
     BentoTile(Modifier.fillMaxWidth().height(110.dp)) {
-        Text("FUEL ECONOMY · TRIP AVG", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("ENGINE TEMP · UNVERIFIED UNIT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            OdometerNumber(value = (econ ?: 0.0).toLong(), style = GixxerMono.display.copy(fontSize = 44.sp), color = GixxerBrand.accent)
+            if (temp != null) {
+                OdometerNumber(value = temp.toLong(), style = GixxerMono.display.copy(fontSize = 44.sp), color = GixxerBrand.accent)
+            } else {
+                Text("—", style = GixxerMono.display.copy(fontSize = 44.sp), color = GixxerBrand.accent)
+            }
             Spacer(Modifier.width(6.dp))
-            Text("km/L", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+            Text("°C?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
         }
     }
 }

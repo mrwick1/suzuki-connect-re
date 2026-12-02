@@ -129,27 +129,21 @@ object TripShareText {
             appendLine("Fuel end   : ${ride.fuelBarsEnd?.let { "$it bars" } ?: "(not recorded)"}")
             appendLine("Fuel used  : ${fuelUsedBars?.let { "$it bar(s)" } ?: "(not available)"}")
 
-            // Mileage: prefer the rider's FILL-measured km/L. The BLE cluster econ
-            // field over-reads ~30% on this bike, so it's labelled untrustworthy.
+            // Mileage comes only from the rider's fuel log.
             appendLine(
                 "Mileage    : ${fillKmPerL?.let { "${"%.1f".format(it)} km/L  [fill-measured, trustworthy]" }
                     ?: "(no fuel fills logged — can't measure accurately)"}"
             )
-            val avgEcon = RideAnalytics.avgBikeEcon(samples)
-            appendLine(
-                "Bike econ  : ${avgEcon?.let { "${"%.1f".format(it)} km/L  [BLE cluster field — OVER-READS ~30%, do NOT treat as real mileage]" }
-                    ?: "(not recorded)"}"
-            )
 
-            // Estimated litres — prefer fill-measured km/L; fall back to bike econ.
-            val econForBurn = fillKmPerL ?: avgEcon
-            if (distKm != null && econForBurn != null) {
-                val burn = RideAnalytics.fuelBurnt(distKm, fillKmPerL = fillKmPerL, bikeKmPerL = avgEcon)
+            // Estimated litres from fill-measured km/L.
+            if (distKm != null) {
+                val burn = RideAnalytics.fuelBurnt(distKm, fillKmPerL = fillKmPerL)
                 if (burn != null) {
-                    val basis = if (fillKmPerL != null) "fill-measured km/L" else "bike econ (over-reads)"
-                    appendLine("Fuel burnt : ${"%.2f".format(burn.litres)} L (est.)  [distance ÷ $basis]")
+                    appendLine("Fuel burnt : ${"%.2f".format(burn.litres)} L (est.)  [distance ÷ fill-measured km/L]")
                 }
             }
+            val temp = RideAnalytics.engineTempRange(samples)
+            appendLine("Engine temp: ${temp?.let { "${it.first}-${it.second}  [unverified unit, hypothesis: °C]" } ?: "(not recorded)"}")
             appendLine()
 
             // ---- Samples summary ----

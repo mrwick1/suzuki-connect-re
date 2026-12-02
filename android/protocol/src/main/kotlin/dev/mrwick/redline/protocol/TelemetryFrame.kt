@@ -2,7 +2,6 @@ package dev.mrwick.redline.protocol
 
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * a537 — bike -> phone telemetry, sent ~every 5 seconds.
@@ -14,8 +13,8 @@ import kotlin.math.roundToInt
  *   bytes 17-22  trip_b_km (same)
  *   byte 23      constant 0x4E ('N') across all observed frames
  *   byte 24      fuel bars ('1'-'6' for petrol; 0x00 / other = unknown)
- *   bytes 25-27  fuel-economy 24-bit value (legacy decode);
- *                for Gixxer SF 150 use [fuelEconKmlV2] instead (byte 25 / 2)
+ *   byte 25      raw byte, behaves like engine temperature ([engineTempC]);
+ *                bytes 26-27 are 0xFF 0xFF in every observed frame
  */
 data class TelemetryFrame(
     val speedKmh: Int,
@@ -23,33 +22,32 @@ data class TelemetryFrame(
     val tripAKm: Double,
     val tripBKm: Double,
     val fuelBars: Int?,
-    val fuelEconKml: Double?,
+    /** Byte 25 of the frame, 0..255. Always set. */
+    val rawByte25: Int,
     val byte23: Int = 0x4E,
     override val raw: ByteArray? = null,
 ) : Frame {
+
+    init {
+        require(rawByte25 in 0..255) { "rawByte25 out of range: $rawByte25" }
+    }
 
     /** Bytes 23..27 of the decoded frame (copy); empty when [raw] is null. */
     val rawTail: ByteArray
         get() = raw?.copyOfRange(23, 28) ?: ByteArray(0)
 
     /**
-     * Gixxer SF 150-validated fuel-economy decode (byte 25 / 2).
+     * Engine temperature reading: [rawByte25] when bytes 26-27 are 0xFF 0xFF and byte 25 is
+     * not 0xFF (0xFF = no data), else null. A frame without [raw] encodes 0xFF 0xFF in
+     * bytes 26-27, so it counts as 0xFF 0xFF.
      *
-     * The legacy [fuelEconKml] field uses the default-petrol "13.11 fixed-point /10" formula,
-     * which produces 131-371 km/L garbage on Gixxer SF 150 because bytes 26-27 are always 0xFF
-     * padding. This property uses byte 25 / 2 directly (median ~48 km/L observed), realistic
-     * for a Gixxer SF 150. Returns null when [raw] is null or byte 25 is 0xFF.
-     *
-     * Caveat: byte 25 monotonically increases through a ride AND ticks during engine-off idle,
-     * so it's NOT instantaneous fuel-economy. Most likely the cluster's trip-average km/L since
-     * last reset (scaled x2).
+     * Hypothesis: °C. Evidence: DISCOVERIES.md 2026-12-02.
      */
-    val fuelEconKmlV2: Double?
+    val engineTempC: Int?
         get() {
-            val r = raw ?: return null
-            val b25 = r[25].toInt() and 0xFF
-            if (b25 == 0xFF) return null
-            return b25 / 2.0
+            if (rawByte25 == 0xFF) return null
+            val r = raw ?: return rawByte25
+            return if (r[26] == 0xFF.toByte() && r[27] == 0xFF.toByte()) rawByte25 else null
         }
 
     /** Encode this frame to its 30-byte on-the-wire representation. */
@@ -76,19 +74,10 @@ data class TelemetryFrame(
             (0x30 + max(0, min(6, fuelBars))).toByte()
         }
 
-        if (fuelEconKml == null) {
-            buf[25] = 0xFF.toByte(); buf[26] = 0xFF.toByte(); buf[27] = 0xFF.toByte()
-        } else {
-            // Mirror Python: max(0.0, min(8191.0 + 2047/2048.0, fuelEconKml * 10.0))
-            val maxVal = 8191.0 + 2047.0 / 2048.0
-            val scaled = max(0.0, min(maxVal, fuelEconKml * 10.0))
-            val top13 = scaled.toInt() // Python int() truncates toward zero; scaled is non-negative.
-            val bot11 = ((scaled - top13) * 2048.0).roundToInt() and 0x7FF
-            val v24 = (top13 shl 11) or bot11
-            buf[25] = ((v24 shr 16) and 0xFF).toByte()
-            buf[26] = ((v24 shr 8) and 0xFF).toByte()
-            buf[27] = (v24 and 0xFF).toByte()
-        }
+        buf[25] = rawByte25.toByte()
+        // Keep bytes 26-27 of a decoded frame; a constructed frame writes the observed 0xFF padding.
+        buf[26] = raw?.get(26) ?: 0xFF.toByte()
+        buf[27] = raw?.get(27) ?: 0xFF.toByte()
 
         return finalize(buf, mode)
     }
@@ -117,25 +106,13 @@ data class TelemetryFrame(
             val b24 = frame[24].toInt() and 0xFF
             val fuelBars: Int? = if (b24 in 0x31..0x36) b24 - 0x30 else null
 
-            val b25 = frame[25].toInt() and 0xFF
-            val b26 = frame[26].toInt() and 0xFF
-            val b27 = frame[27].toInt() and 0xFF
-            val fuelEcon: Double? = if (b25 == 0xFF && b26 == 0xFF && b27 == 0xFF) {
-                null
-            } else {
-                val v24 = (b25 shl 16) or (b26 shl 8) or b27
-                val top13 = (v24 shr 11) and 0x1FFF
-                val bot11 = v24 and 0x7FF
-                (top13 + bot11 / 2048.0) / 10.0
-            }
-
             return TelemetryFrame(
                 speedKmh = speed,
                 odometerKm = odo,
                 tripAKm = tripA,
                 tripBKm = tripB,
                 fuelBars = fuelBars,
-                fuelEconKml = fuelEcon,
+                rawByte25 = frame[25].toInt() and 0xFF,
                 byte23 = frame[23].toInt() and 0xFF,
                 raw = frame.copyOf(),
             )
@@ -174,7 +151,7 @@ data class TelemetryFrame(
             tripAKm == other.tripAKm &&
             tripBKm == other.tripBKm &&
             fuelBars == other.fuelBars &&
-            fuelEconKml == other.fuelEconKml &&
+            rawByte25 == other.rawByte25 &&
             byte23 == other.byte23 &&
             ((raw == null && other.raw == null) || (raw != null && other.raw != null && raw.contentEquals(other.raw)))
     }
@@ -185,7 +162,7 @@ data class TelemetryFrame(
         result = 31 * result + tripAKm.hashCode()
         result = 31 * result + tripBKm.hashCode()
         result = 31 * result + (fuelBars ?: 0)
-        result = 31 * result + (fuelEconKml?.hashCode() ?: 0)
+        result = 31 * result + rawByte25
         result = 31 * result + byte23
         result = 31 * result + (raw?.contentHashCode() ?: 0)
         return result

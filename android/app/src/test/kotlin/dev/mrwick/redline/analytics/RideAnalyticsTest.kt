@@ -46,7 +46,7 @@ class RideAnalyticsTest {
         )
     }
 
-    private fun sample(rideId: Long, speed: Int, fuelEcon: Double? = null): RideSampleEntity =
+    private fun sample(rideId: Long, speed: Int, engineTempC: Int? = null): RideSampleEntity =
         RideSampleEntity(
             id = 0,
             rideId = rideId,
@@ -56,7 +56,8 @@ class RideAnalyticsTest {
             tripAKm = 0.0,
             tripBKm = 0.0,
             fuelBars = 4,
-            fuelEconKml = fuelEcon,
+            rawByte25 = engineTempC,
+            engineTempC = engineTempC,
         )
 
     private fun sampleAt(rideId: Long, tMillis: Long, speed: Int): RideSampleEntity =
@@ -69,7 +70,6 @@ class RideAnalyticsTest {
             tripAKm = 0.0,
             tripBKm = 0.0,
             fuelBars = 4,
-            fuelEconKml = null,
         )
 
     // ---------- totalsFor ----------
@@ -216,10 +216,9 @@ class RideAnalyticsTest {
     // ---------- personalBests ----------
 
     @Test fun personalBestsEmptyIsAllNull() {
-        val pb = RideAnalytics.personalBests(emptyList(), emptyList())
+        val pb = RideAnalytics.personalBests(emptyList())
         assertNull(pb.longestRideKm)
         assertNull(pb.topSpeedKmh)
-        assertNull(pb.bestFuelEconKml)
         assertNull(pb.mostRidesInDay)
     }
 
@@ -229,15 +228,9 @@ class RideAnalyticsTest {
             ride(2, startedDaysAgo = 0, durationMinutes = 30, startOdo = 120, distanceKm = 5, maxSpeed = 50),
             ride(3, startedDaysAgo = 1, durationMinutes = 90, startOdo = 200, distanceKm = 80, maxSpeed = 110),
         )
-        val samples = listOf(
-            sample(1, 60, fuelEcon = 40.0),
-            sample(3, 90, fuelEcon = 55.5),
-            sample(3, 100, fuelEcon = null),
-        )
-        val pb = RideAnalytics.personalBests(rides, samples)
+        val pb = RideAnalytics.personalBests(rides)
         assertEquals(80, pb.longestRideKm)
         assertEquals(110, pb.topSpeedKmh)
-        assertEquals(55.5, pb.bestFuelEconKml!!, 0.001)
         assertEquals(2, pb.mostRidesInDay)
     }
 
@@ -252,41 +245,21 @@ class RideAnalyticsTest {
         // 23:30 IST day 10 and 00:30 IST day 11 are different local days
         // (both fall on the same UTC day, 18:00Z / 19:00Z of day 10).
         val split = listOf(rideAtIst(1, 23, 30), rideAtIst(2, 0, 30, day = 11))
-        assertEquals(1, RideAnalytics.personalBests(split, emptyList(), zone = ist).mostRidesInDay)
+        assertEquals(1, RideAnalytics.personalBests(split, zone = ist).mostRidesInDay)
         // 01:00 and 04:00 IST are the same local day (but different UTC days).
         val same = listOf(rideAtIst(3, 1, 0), rideAtIst(4, 4, 0))
-        assertEquals(2, RideAnalytics.personalBests(same, emptyList(), zone = ist).mostRidesInDay)
-    }
-
-    @Test fun personalBestsHandlesAllNullFuelEcon() {
-        val rides = listOf(ride(1, startedDaysAgo = 0, durationMinutes = 30, startOdo = 100, distanceKm = 20))
-        val samples = listOf(sample(1, 50, fuelEcon = null))
-        val pb = RideAnalytics.personalBests(rides, samples)
-        assertNull(pb.bestFuelEconKml)
+        assertEquals(2, RideAnalytics.personalBests(same, zone = ist).mostRidesInDay)
     }
 
     // ---------- summarize ----------
 
-    @Test fun summarizePullsLatestNonNullFuelEcon() {
+    @Test fun summarizeCopiesRideFields() {
         val r = ride(7, startedDaysAgo = 1, durationMinutes = 45, startOdo = 300, distanceKm = 18, maxSpeed = 85, avgSpeed = 42.5)
-        val samples = listOf(
-            sample(7, 40, fuelEcon = 38.0),
-            sample(7, 60, fuelEcon = 42.0),
-            sample(7, 70, fuelEcon = null),
-        )
-        val s = RideAnalytics.summarize(r, samples)
+        val s = RideAnalytics.summarize(r)
         assertEquals(7L, s.rideId)
         assertEquals(18, s.km)
         assertEquals(85, s.maxSpeed)
         assertEquals(42.5, s.avgSpeed, 0.001)
-        assertEquals(42.0, s.fuelEconKml!!, 0.001)
-    }
-
-    @Test fun summarizeFuelEconIsNullWhenAllSamplesNull() {
-        val r = ride(7, startedDaysAgo = 1, durationMinutes = 45, startOdo = 300, distanceKm = 18)
-        val samples = listOf(sample(7, 40, fuelEcon = null))
-        val s = RideAnalytics.summarize(r, samples)
-        assertNull(s.fuelEconKml)
     }
 
     @Test fun summarizeInProgressRideHasZeroKm() {
@@ -302,27 +275,25 @@ class RideAnalyticsTest {
             fuelBarsStart = 4,
             fuelBarsEnd = null,
         )
-        val s = RideAnalytics.summarize(inProgress, emptyList())
+        val s = RideAnalytics.summarize(inProgress)
         assertEquals(0, s.km)
-        assertNull(s.fuelEconKml)
     }
 
-    // ---------- avgBikeEcon ----------
+    // ---------- engineTempRange ----------
 
-    @Test fun avgBikeEconIgnoresNullAndNonPositive() {
+    @Test fun engineTempRangeIgnoresNull() {
         val samples = listOf(
-            sample(1, 40, fuelEcon = 30.0),
-            sample(1, 50, fuelEcon = null),
-            sample(1, 0, fuelEcon = 0.0),
-            sample(1, 30, fuelEcon = -5.0),
-            sample(1, 60, fuelEcon = 50.0),
+            sample(1, 40, engineTempC = 41),
+            sample(1, 50, engineTempC = null),
+            sample(1, 0, engineTempC = 0),
+            sample(1, 60, engineTempC = 97),
         )
-        assertEquals(40.0, RideAnalytics.avgBikeEcon(samples)!!, 1e-9)
+        assertEquals(0 to 97, RideAnalytics.engineTempRange(samples))
     }
 
-    @Test fun avgBikeEconNullWhenNoUsableReadings() {
-        assertNull(RideAnalytics.avgBikeEcon(listOf(sample(1, 40, fuelEcon = null))))
-        assertNull(RideAnalytics.avgBikeEcon(emptyList()))
+    @Test fun engineTempRangeNullWhenNoReadings() {
+        assertNull(RideAnalytics.engineTempRange(listOf(sample(1, 40, engineTempC = null))))
+        assertNull(RideAnalytics.engineTempRange(emptyList()))
     }
 
     // ---------- movingIdleMinutes ----------
@@ -349,21 +320,14 @@ class RideAnalyticsTest {
 
     // ---------- fuelBurnt ----------
 
-    @Test fun fuelBurntPrefersFillsOverBike() {
-        val burn = RideAnalytics.fuelBurnt(distanceKm = 100, fillKmPerL = 50.0, bikeKmPerL = 40.0)!!
+    @Test fun fuelBurntUsesFillMeasuredKmPerL() {
+        val burn = RideAnalytics.fuelBurnt(distanceKm = 100, fillKmPerL = 50.0)!!
         assertEquals(2.0, burn.litres, 1e-9)
-        assertEquals(FuelBurnSource.FILLS, burn.source)
     }
 
-    @Test fun fuelBurntFallsBackToBikeWhenNoFills() {
-        val burn = RideAnalytics.fuelBurnt(distanceKm = 80, fillKmPerL = null, bikeKmPerL = 40.0)!!
-        assertEquals(2.0, burn.litres, 1e-9)
-        assertEquals(FuelBurnSource.BIKE, burn.source)
-    }
-
-    @Test fun fuelBurntNullWhenNoSourceOrNoDistance() {
-        assertNull(RideAnalytics.fuelBurnt(100, null, null))
-        assertNull(RideAnalytics.fuelBurnt(0, 50.0, 40.0))
-        assertNull(RideAnalytics.fuelBurnt(100, 0.0, 0.0))
+    @Test fun fuelBurntNullWhenNoFillFigureOrNoDistance() {
+        assertNull(RideAnalytics.fuelBurnt(100, null))
+        assertNull(RideAnalytics.fuelBurnt(0, 50.0))
+        assertNull(RideAnalytics.fuelBurnt(100, 0.0))
     }
 }

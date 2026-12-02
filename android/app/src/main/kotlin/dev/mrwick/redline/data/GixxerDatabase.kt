@@ -10,10 +10,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /**
  * Singleton Room database for ride history.
  *
- * Schema version is 5 (v2 adds [RideLocationEntity] for GPS tracks; v3 adds
+ * Schema version is 6 (v2 adds [RideLocationEntity] for GPS tracks; v3 adds
  * [FuelFillEntity] for the manual fuel-fill log; v4 adds [RideEntity.name]
  * for auto-generated trip titles + [ServiceLogEntity] for the maintenance
- * history log; v5 adds RideEntity.parentRideId + isMerged for trip merging).
+ * history log; v5 adds RideEntity.parentRideId + isMerged for trip merging;
+ * v6 adds RideSampleEntity.rawByte25 + engineTempC).
  * Destructive migration is enabled — this is acceptable pre-1.0
  * because the only persisted user data here is ride history + fuel log +
  * service log (all re-capturable / re-enterable). Settings / profile live in
@@ -31,7 +32,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FuelFillEntity::class,
         ServiceLogEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class GixxerDatabase : RoomDatabase() {
@@ -61,6 +62,46 @@ abstract class GixxerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v5→v6: add `ride_samples.rawByte25` and `ride_samples.engineTempC`.
+         * ALTER ... ADD COLUMN is non-destructive. The `fuelEconKml` column stays
+         * and is no longer written or read.
+         *
+         * Back-fill: byte 25 of the a537 frame was stored as `fuelEconKml`. Only
+         * rows that are provably `byte 25 / 2` get `rawByte25 = fuelEconKml * 2`
+         * and `engineTempC = rawByte25`. All other rows keep both columns null.
+         * Reasoning, from the code at schema v5:
+         *  - `RideLogger` stored `frame.fuelEconKmlV2 ?: frame.fuelEconKml`.
+         *  - `fuelEconKmlV2` is `byte 25 / 2`. It is null only when the frame has no
+         *    raw bytes or byte 25 is 0xFF. Every logged frame comes from
+         *    `TelemetryFrame.decode`, so it has raw bytes.
+         *  - So a stored value is `byte 25 / 2` (0.0 to 127.0 in steps of 0.5)
+         *    unless byte 25 was 0xFF.
+         *  - The legacy value is `(top13 + bot11 / 2048) / 10` over bytes 25-27. With
+         *    bytes 26-27 = 0xFF 0xFF (every observed frame, DISCOVERIES.md
+         *    2026-12-02), `bot11` is 2047. Then `top13 + 2047 / 2048` is never a
+         *    whole number, so the legacy value is never a multiple of 0.5. With
+         *    byte 25 = 0xFF it is at least 816.
+         *  - A multiple of 0.5 in 0.0..127.0 is therefore `byte 25 / 2`. Anything
+         *    else (legacy 131-371 km/L values from before V2, null) is not provable
+         *    and stays null.
+         * Not proven from code: an old row written with bytes 26-27 other than
+         * 0xFF 0xFF by an app version before V2. The bike never sent such a frame
+         * in any capture.
+         */
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE ride_samples ADD COLUMN rawByte25 INTEGER")
+                db.execSQL("ALTER TABLE ride_samples ADD COLUMN engineTempC INTEGER")
+                db.execSQL(
+                    "UPDATE ride_samples SET rawByte25 = CAST(fuelEconKml * 2 AS INTEGER) " +
+                        "WHERE fuelEconKml >= 0 AND fuelEconKml <= 127.0 " +
+                        "AND fuelEconKml * 2 = CAST(fuelEconKml * 2 AS INTEGER)",
+                )
+                db.execSQL("UPDATE ride_samples SET engineTempC = rawByte25")
+            }
+        }
+
         /** Return the process-wide [GixxerDatabase], constructing it on first call. */
         fun get(context: Context): GixxerDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
@@ -68,7 +109,7 @@ abstract class GixxerDatabase : RoomDatabase() {
                 GixxerDatabase::class.java,
                 "gixxer.db",
             )
-                .addMigrations(MIGRATION_4_5)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
                 .fallbackToDestructiveMigration()
                 .build()
                 .also { INSTANCE = it }

@@ -423,7 +423,7 @@ private fun TelemetryForm(vm: FrameComposerViewModel) {
     var tripAKm by remember { mutableStateOf("12.3") }
     var tripBKm by remember { mutableStateOf("4.5") }
     var fuelBars by remember { mutableStateOf("4") }
-    var fuelEconKml by remember { mutableStateOf("48.0") }
+    var rawByte25 by remember { mutableStateOf("96") }
 
     Text(
         "Note: a537 is normally bike->phone (RX). Sending one TO the bike is for experiments only.",
@@ -465,9 +465,9 @@ private fun TelemetryForm(vm: FrameComposerViewModel) {
         )
         Spacer(Modifier.width(8.dp))
         OutlinedTextField(
-            value = fuelEconKml,
-            onValueChange = { fuelEconKml = it.take(7) },
-            label = { Text("Fuel econ km/L (blank=null)") },
+            value = rawByte25,
+            onValueChange = { rawByte25 = it.filter { c -> c.isDigit() }.take(3) },
+            label = { Text("Engine temp, byte 25 (0-255, °C? unverified, blank=255)") },
             modifier = Modifier.weight(1f),
         )
     }
@@ -479,7 +479,7 @@ private fun TelemetryForm(vm: FrameComposerViewModel) {
                 tripAKm = tripAKm.toDoubleOrNull() ?: 0.0,
                 tripBKm = tripBKm.toDoubleOrNull() ?: 0.0,
                 fuelBars = fuelBars.toIntOrNull(),
-                fuelEconKml = fuelEconKml.toDoubleOrNull(),
+                rawByte25 = rawByte25.toIntOrNull()?.coerceIn(0, 255) ?: 255,
             ),
         )
     }) { Text("Send a537") }

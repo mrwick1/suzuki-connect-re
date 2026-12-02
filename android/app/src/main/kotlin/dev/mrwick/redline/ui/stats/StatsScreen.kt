@@ -110,8 +110,6 @@ fun StatsScreen(
 ) {
     val rides by vm.rides.collectAsStateWithLifecycle()
     val recentSamples by vm.recentSamples.collectAsStateWithLifecycle()
-    val lastNSamples by vm.lastNSamples.collectAsStateWithLifecycle()
-    val bestFuelEcon by vm.bestFuelEcon.collectAsStateWithLifecycle()
     val costStats by vm.costStats.collectAsStateWithLifecycle()
     val runningCost by vm.runningCost.collectAsStateWithLifecycle()
     val monthlySpend by vm.monthlySpend.collectAsStateWithLifecycle()
@@ -121,17 +119,9 @@ fun StatsScreen(
     val yearly = remember(rides) { RideAnalytics.totalsFor(rides, days = 365) }
     val histogram = remember(recentSamples) { RideAnalytics.speedHistogram(recentSamples) }
     val calendar = remember(rides) { RideAnalytics.calendarMap(rides) }
-    val bests = remember(rides, recentSamples, bestFuelEcon) {
-        // bestFuelEconKml from personalBests only sees the 30-day sample window;
-        // override it with the lifetime MAX() aggregate when available.
-        val base = RideAnalytics.personalBests(rides, recentSamples)
-        base.copy(bestFuelEconKml = bestFuelEcon ?: base.bestFuelEconKml)
-    }
-    val recent10 = remember(rides, lastNSamples) {
-        val byRide = lastNSamples.groupBy { it.rideId }
-        rides.take(StatsViewModel.LAST_N).map { r ->
-            RideAnalytics.summarize(r, byRide[r.id].orEmpty())
-        }
+    val bests = remember(rides) { RideAnalytics.personalBests(rides) }
+    val recent10 = remember(rides) {
+        rides.take(StatsViewModel.LAST_N).map { r -> RideAnalytics.summarize(r) }
     }
     val lifetime = remember(rides) { RideAnalytics.totalsFor(rides, days = 36_500) }
     val streak = remember(rides) { RideStreak.compute(rides) }
@@ -214,13 +204,6 @@ fun StatsScreen(
                         label = "Distance by month (km) — last 6 months",
                         lineColor = GixxerTokens.accent,
                         yLabelFormatter = { "${it.toInt()} km" },
-                    )
-                    val fuelValues = recent10.asReversed().map { it.fuelEconKml?.toFloat() ?: 0f }
-                    LineChart(
-                        values = fuelValues,
-                        label = "Fuel economy (km/L) — last ${recent10.size} rides",
-                        lineColor = GixxerTokens.accent,
-                        yLabelFormatter = { "%.1f km/L".format(it) },
                     )
                     WeekdayBars(weekdayKm)
                     CalendarHeatmap(days = calendar)
@@ -351,7 +334,6 @@ fun StatsScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 MiniRecord("LONGEST", bests.longestRideKm?.toString() ?: "—", "km", GixxerBrand.accent, Modifier.weight(1f))
                 MiniRecord("TOP", bests.topSpeedKmh?.toString() ?: "—", "km/h", GixxerBrand.zoneHot, Modifier.weight(1f))
-                MiniRecord("BEST KM/L", bests.bestFuelEconKml?.let { "%.0f".format(it) } ?: "—", "km/L", GixxerBrand.zoneCool, Modifier.weight(1f))
             }
         }
 
@@ -490,7 +472,6 @@ fun StatsOverview(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatCell("LONGEST", bests.longestRideKm?.toString() ?: "—", "km", GixxerBrand.accent, Modifier.weight(1f))
             StatCell("TOP SPEED", bests.topSpeedKmh?.toString() ?: "—", "km/h", GixxerBrand.zoneHot, Modifier.weight(1f))
-            StatCell("BEST KM/L", bests.bestFuelEconKml?.let { "%.0f".format(it) } ?: "—", "km/L", GixxerBrand.zoneCool, Modifier.weight(1f))
         }
     }
 }
@@ -801,12 +782,6 @@ private fun PersonalBestsCard(b: PersonalBests) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            BestTile(
-                label = "Best fuel econ",
-                value = b.bestFuelEconKml?.let { "%.1f km/L".format(it) } ?: "—",
-                accentColor = GixxerTokens.success,
-                modifier = Modifier.weight(1f),
-            )
             BestTile(
                 label = "Most in a day",
                 value = b.mostRidesInDay?.let { "$it rides" } ?: "—",

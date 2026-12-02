@@ -41,7 +41,7 @@ class TripShareTextTest {
         tripAKm: Double = id * 0.1,
         tripBKm: Double = id * 0.05,
         fuelBars: Int? = 9,
-        fuelEconKml: Double? = 42.0,
+        engineTempC: Int? = 42,
     ) = RideSampleEntity(
         id         = id,
         rideId     = 7L,
@@ -51,7 +51,8 @@ class TripShareTextTest {
         tripAKm    = tripAKm,
         tripBKm    = tripBKm,
         fuelBars   = fuelBars,
-        fuelEconKml = fuelEconKml,
+        rawByte25  = engineTempC,
+        engineTempC = engineTempC,
     )
 
     /** Three samples spread across city / highway / fast speeds. */
@@ -179,23 +180,36 @@ class TripShareTextTest {
         assertTrue("fuel used 2 bar(s) should appear", out.contains("2 bar"))
     }
 
-    @Test fun build_containsAvgEcon_fromSamples() {
+    @Test fun build_hasNoBikeEconLine() {
         val out = TripShareText.build(rideComplete, threesamples, emptyList(), "UTC")
-        // All three samples have fuelEconKml = 42.0 → average = 42.0 km/L
-        assertTrue("avg econ 42.0 km/L should appear; got:\n$out", out.contains("42.0 km/L"))
+        assertFalse("no bike econ line; got:\n$out", out.contains("Bike econ"))
+        assertFalse("no km/L from samples; got:\n$out", out.contains("42.0 km/L"))
+    }
+
+    @Test fun build_containsEngineTempRange_withUnverifiedUnit() {
+        val temps = listOf(40, 55, 90)
+        val samples = threesamples.mapIndexed { i, s -> s.copy(rawByte25 = temps[i], engineTempC = temps[i]) }
+        val out = TripShareText.build(rideComplete, samples, emptyList(), "UTC")
+        assertTrue("temp range 40-90 should appear; got:\n$out", out.contains("Engine temp: 40-90"))
+        assertTrue("unit must be marked unverified", out.contains("unverified unit"))
+    }
+
+    @Test fun build_noEngineTemp_saysNotRecorded() {
+        val samples = threesamples.map { it.copy(rawByte25 = null, engineTempC = null) }
+        val out = TripShareText.build(rideComplete, samples, emptyList(), "UTC")
+        assertTrue(out.contains("Engine temp: (not recorded)"))
     }
 
     @Test fun build_fuelBurntEst_labelledEstimated() {
-        val out = TripShareText.build(rideComplete, threesamples, emptyList(), "UTC")
+        val out = TripShareText.build(rideComplete, threesamples, emptyList(), "UTC", fillKmPerL = 40.0)
         // Fuel burnt estimate must carry the "(est.)" label per no-assumptions rule
         assertTrue("fuel burnt estimate should be labelled (est.); got:\n$out", out.contains("(est.)"))
         assertTrue("litres label should appear", out.contains(" L (est.)"))
     }
 
-    @Test fun build_noFuelEcon_noFuelBurntLine() {
-        val samplesNoEcon = threesamples.map { it.copy(fuelEconKml = null) }
-        val out = TripShareText.build(rideComplete, samplesNoEcon, emptyList(), "UTC")
-        assertFalse("no fuel-burnt line when no economy data", out.contains("Fuel burnt"))
+    @Test fun build_noFillMileage_noFuelBurntLine() {
+        val out = TripShareText.build(rideComplete, threesamples, emptyList(), "UTC")
+        assertFalse("no fuel-burnt line without fill-measured km/L", out.contains("Fuel burnt"))
     }
 
     // ---------- telemetry section ----------

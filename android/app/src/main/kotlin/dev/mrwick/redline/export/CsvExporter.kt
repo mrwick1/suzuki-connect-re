@@ -19,7 +19,7 @@ object CsvExporter {
         }
         appendLine("# REDLINE ride #${ride.id} samples")
         appendLine("# Start: ${iso.format(Date(ride.startedAtMillis))}")
-        appendLine("timestamp_iso,t_millis,speed_kmh,odometer_km,trip_a_km,trip_b_km,fuel_bars,fuel_econ_kml")
+        appendLine("timestamp_iso,t_millis,speed_kmh,odometer_km,trip_a_km,trip_b_km,fuel_bars,engine_temp_c_hypothesis,raw_byte25")
         for (s in samples) {
             append(iso.format(Date(s.tMillis))); append(',')
             append(s.tMillis); append(',')
@@ -28,7 +28,8 @@ object CsvExporter {
             append("%.1f".format(s.tripAKm)); append(',')
             append("%.1f".format(s.tripBKm)); append(',')
             append(s.fuelBars ?: ""); append(',')
-            append(s.fuelEconKml?.let { "%.1f".format(it) } ?: "")
+            append(s.engineTempC ?: ""); append(',')
+            append(s.rawByte25 ?: "")
             appendLine()
         }
     }

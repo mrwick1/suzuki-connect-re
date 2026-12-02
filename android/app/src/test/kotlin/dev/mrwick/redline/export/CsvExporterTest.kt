@@ -38,7 +38,7 @@ class CsvExporterTest {
         assertTrue(lines[0].startsWith("# REDLINE ride #42"))
         assertTrue(lines[1].startsWith("# Start: 2023-11-14T22:13:20Z"))
         assertEquals(
-            "timestamp_iso,t_millis,speed_kmh,odometer_km,trip_a_km,trip_b_km,fuel_bars,fuel_econ_kml",
+            "timestamp_iso,t_millis,speed_kmh,odometer_km,trip_a_km,trip_b_km,fuel_bars,engine_temp_c_hypothesis,raw_byte25",
             lines[2],
         )
     }
@@ -53,12 +53,13 @@ class CsvExporterTest {
             tripAKm = 12.3,
             tripBKm = 4.5,
             fuelBars = 6,
-            fuelEconKml = 41.7,
+            rawByte25 = 83,
+            engineTempC = 83,
         )
         val csv = CsvExporter.rideSamplesToCsv(ride, listOf(sample))
         val dataRow = csv.lineSequence().last { it.isNotEmpty() }
         assertEquals(
-            "2023-11-14T22:13:25Z,1700000005000,57,12345,12.3,4.5,6,41.7",
+            "2023-11-14T22:13:25Z,1700000005000,57,12345,12.3,4.5,6,83,83",
             dataRow,
         )
     }
@@ -73,14 +74,13 @@ class CsvExporterTest {
             tripAKm = 0.0,
             tripBKm = 0.0,
             fuelBars = null,
-            fuelEconKml = null,
         )
         val csv = CsvExporter.rideSamplesToCsv(ride, listOf(sample))
         val dataRow = csv.lineSequence().last { it.isNotEmpty() }
-        // Trailing two cells must be empty: ",,\n" pattern at the end of the row.
-        assertTrue("row should end with two empty cells; was: $dataRow", dataRow.endsWith(",,"))
+        // Trailing three cells must be empty: fuel bars, engine temp, raw byte 25.
+        assertTrue("row should end with three empty cells; was: $dataRow", dataRow.endsWith(",,,"))
         assertEquals(
-            "2023-11-14T22:13:20Z,1700000000000,30,1000,0.0,0.0,,",
+            "2023-11-14T22:13:20Z,1700000000000,30,1000,0.0,0.0,,,",
             dataRow,
         )
     }
@@ -89,12 +89,12 @@ class CsvExporterTest {
         val a = RideSampleEntity(
             id = 1, rideId = 42, tMillis = 1_700_000_000_000L,
             speedKmh = 10, odometerKm = 100, tripAKm = 0.1, tripBKm = 0.2,
-            fuelBars = 8, fuelEconKml = 50.0,
+            fuelBars = 8, rawByte25 = 100, engineTempC = 100,
         )
         val b = RideSampleEntity(
             id = 2, rideId = 42, tMillis = 1_700_000_001_000L,
             speedKmh = 20, odometerKm = 101, tripAKm = 0.3, tripBKm = 0.4,
-            fuelBars = 7, fuelEconKml = 45.5,
+            fuelBars = 7, rawByte25 = 91, engineTempC = 91,
         )
         val csv = CsvExporter.rideSamplesToCsv(ride, listOf(a, b))
         val dataRows = csv.lineSequence().filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("timestamp_iso") }.toList()

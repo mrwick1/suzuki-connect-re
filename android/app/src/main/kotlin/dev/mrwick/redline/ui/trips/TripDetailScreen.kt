@@ -146,13 +146,9 @@ fun TripDetailScreen(rideId: Long, vm: TripsViewModel) {
         val fuelBurn = RideAnalytics.fuelBurnt(
             distanceKm = distance,
             fillKmPerL = fillKmPerL,
-            bikeKmPerL = RideAnalytics.avgBikeEcon(samples),
         )
         val fuelUsedText = fuelBurn?.let { "~${"%.2f".format(it.litres)} L (est.)" } ?: "—"
-        // Mileage uses the rider's FILL-measured km/L, not the bike's BLE econ
-        // field: the latter (fuelEconKmlV2 = byte25/2) over-reads ~30% (≈64 vs a
-        // fill-measured ≈49 and bike-cluster ≈53 — see DISCOVERIES 2026-06-16).
-        // Falls back to "—" rather than show the unreliable bike figure.
+        // Mileage comes only from the rider's fuel log (fill-measured km/L).
         val mileageText = fillKmPerL?.let { "${"%.1f".format(it)} km/L" } ?: "—"
         val (movingMin, idleMin) = RideAnalytics.movingIdleMinutes(samples)
         val fuelBarsText = if (ride.fuelBarsStart != null && ride.fuelBarsEnd != null)
@@ -453,7 +449,7 @@ fun TripDetailScreen(rideId: Long, vm: TripsViewModel) {
         Spacer(Modifier.height(12.dp))
         SpeedDistributionCard(samples)
         Spacer(Modifier.height(12.dp))
-        FuelEconomyTrendCard(samples)
+        EngineTempCard(samples)
         Spacer(Modifier.height(12.dp))
         FuelLevelCard(samples)
         Spacer(Modifier.height(12.dp))
@@ -468,14 +464,14 @@ fun TripDetailScreen(rideId: Long, vm: TripsViewModel) {
                         Text(
                             String.format(
                                 Locale.US,
-                                "%tT  %3d km/h  odo=%6d  A=%.1f  B=%.1f  fuel=%s  km/L=%s",
+                                "%tT  %3d km/h  odo=%6d  A=%.1f  B=%.1f  fuel=%s  temp=%s",
                                 Date(s.tMillis),
                                 s.speedKmh,
                                 s.odometerKm,
                                 s.tripAKm,
                                 s.tripBKm,
                                 s.fuelBars?.toString() ?: "-",
-                                s.fuelEconKml?.let { "%.1f".format(it) } ?: "-",
+                                s.engineTempC?.toString() ?: "-",
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = GixxerTokens.textMuted,
@@ -969,10 +965,10 @@ private fun SpeedDistributionCard(samples: List<dev.mrwick.redline.data.RideSamp
 }
 
 @Composable
-private fun FuelEconomyTrendCard(samples: List<dev.mrwick.redline.data.RideSampleEntity>) {
-    val econ = samples.mapNotNull { it.fuelEconKml }.filter { it > 0.0 }
-    if (econ.size < 2) return
-    val maxE = (econ.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
+private fun EngineTempCard(samples: List<dev.mrwick.redline.data.RideSampleEntity>) {
+    val temps = samples.mapNotNull { it.engineTempC }
+    if (temps.size < 2) return
+    val maxT = temps.max().coerceAtLeast(1)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -980,12 +976,16 @@ private fun FuelEconomyTrendCard(samples: List<dev.mrwick.redline.data.RideSampl
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            Text("FUEL ECONOMY TREND", style = MaterialTheme.typography.labelMedium, color = GixxerBrand.accent)
+            Text("ENGINE TEMP", style = MaterialTheme.typography.labelMedium, color = GixxerBrand.accent)
             Spacer(Modifier.height(4.dp))
-            Text("Bike-reported km/L over the ride (trend only)", style = MaterialTheme.typography.bodySmall, color = GixxerTokens.textMuted)
+            Text(
+                "Min ${temps.min()} · Max ${temps.max()} (°C? unverified unit)",
+                style = MaterialTheme.typography.bodySmall,
+                color = GixxerTokens.textMuted,
+            )
             Spacer(Modifier.height(12.dp))
             dev.mrwick.redline.ui.components.TraceChart(
-                points = econ.map { (it / maxE).toFloat() },
+                points = temps.map { it.toFloat() / maxT },
                 modifier = Modifier.fillMaxWidth().height(120.dp),
             )
         }

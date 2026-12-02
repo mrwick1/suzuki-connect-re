@@ -38,13 +38,7 @@ data class CalendarDay(
     val km: Int,
 )
 
-/**
- * UI-friendly per-ride summary used by the recent-rides charts.
- *
- * [fuelEconKml] is nullable because fuel-economy reporting depends on the bike
- * having moved enough for the cluster to compute it; brand-new rides usually
- * have no samples with a non-null fuelEconKml value.
- */
+/** UI-friendly per-ride summary used by the recent-rides charts. */
 @Immutable
 data class RideSummary(
     val rideId: Long,
@@ -52,17 +46,15 @@ data class RideSummary(
     val km: Int,
     val maxSpeed: Int,
     val avgSpeed: Double,
-    val fuelEconKml: Double?,
 )
 
 /**
  * Lifetime "personal best" markers. Each field is nullable so we can render a
- * placeholder when the history is empty (or no fuel-economy samples exist).
+ * placeholder when the history is empty.
  */
 @Immutable
 data class PersonalBests(
     val longestRideKm: Int?,
     val topSpeedKmh: Int?,
-    val bestFuelEconKml: Double?,
     val mostRidesInDay: Int?,
 )

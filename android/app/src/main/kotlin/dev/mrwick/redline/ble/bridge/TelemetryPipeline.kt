@@ -86,7 +86,7 @@ class TelemetryPipeline(
                     settings.setLastTelemetry(
                         odometerKm = frame.odometerKm,
                         fuelBars = frame.fuelBars,
-                        kmPerL = frame.fuelEconKmlV2,
+                        kmPerL = null,
                     )
                 }
             }

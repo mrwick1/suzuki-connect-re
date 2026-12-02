@@ -55,27 +55,6 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /**
-     * Samples for the last [count] rides (newest-first → flattened). Used for
-     * per-ride summaries (fuel economy line, avg/max bar). Lighter than
-     * [recentSamples] when the user has many rides per day.
-     */
-    val lastNSamples: StateFlow<List<RideSampleEntity>> = rides
-        .map { rs ->
-            rs.take(LAST_N).flatMap { store.getSamplesForView(it.id) }
-        }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    /**
-     * Lifetime best fuel-economy reading across *all* samples, not just the
-     * 30-day [recentSamples] window — so an all-time best from months ago still
-     * shows in Personal Bests. A single SQL MAX() aggregate, recomputed when the
-     * ride list changes.
-     */
-    val bestFuelEcon: StateFlow<Double?> = rides
-        .map { store.maxFuelEcon() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
     // --- Cost flows ---------------------------------------------------------
 
     /** All fuel fills, newest-first. */

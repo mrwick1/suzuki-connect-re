@@ -51,9 +51,9 @@ class RideStoreTest {
         assertTrue("rideId must be positive", rideId > 0L)
 
         // Three samples with known speeds: max should be 60, avg = (40+60+50)/3 = 50.0
-        store.appendSample(rideId, tMillis = 1_100L, speedKmh = 40, odometerKm = 12_345, tripA = 0.0, tripB = 0.0, fuelBars = 8, fuelEconKml = 45.0)
-        store.appendSample(rideId, tMillis = 1_200L, speedKmh = 60, odometerKm = 12_346, tripA = 1.0, tripB = 1.0, fuelBars = 8, fuelEconKml = 44.5)
-        store.appendSample(rideId, tMillis = 1_300L, speedKmh = 50, odometerKm = 12_347, tripA = 2.0, tripB = 2.0, fuelBars = 7, fuelEconKml = 44.0)
+        store.appendSample(rideId, tMillis = 1_100L, speedKmh = 40, odometerKm = 12_345, tripA = 0.0, tripB = 0.0, fuelBars = 8, rawByte25 = 90, engineTempC = 90)
+        store.appendSample(rideId, tMillis = 1_200L, speedKmh = 60, odometerKm = 12_346, tripA = 1.0, tripB = 1.0, fuelBars = 8, rawByte25 = 89, engineTempC = 89)
+        store.appendSample(rideId, tMillis = 1_300L, speedKmh = 50, odometerKm = 12_347, tripA = 2.0, tripB = 2.0, fuelBars = 7, rawByte25 = 88, engineTempC = 88)
 
         store.endRide(rideId, endedAtMillis = 2_000L, endOdoKm = 12_347, fuelBarsEnd = 7)
 
@@ -95,8 +95,8 @@ class RideStoreTest {
 
     @Test fun deleteRideCascadesToSamples() = runBlocking {
         val id = store.startRide(startedAtMillis = 0L, startOdoKm = 0, fuelBars = null)
-        store.appendSample(id, tMillis = 1L, speedKmh = 10, odometerKm = 0, tripA = 0.0, tripB = 0.0, fuelBars = null, fuelEconKml = null)
-        store.appendSample(id, tMillis = 2L, speedKmh = 20, odometerKm = 0, tripA = 0.0, tripB = 0.0, fuelBars = null, fuelEconKml = null)
+        store.appendSample(id, tMillis = 1L, speedKmh = 10, odometerKm = 0, tripA = 0.0, tripB = 0.0, fuelBars = null, rawByte25 = null, engineTempC = null)
+        store.appendSample(id, tMillis = 2L, speedKmh = 20, odometerKm = 0, tripA = 0.0, tripB = 0.0, fuelBars = null, rawByte25 = null, engineTempC = null)
         assertEquals(2, store.getSamples(id).size)
 
         store.deleteRide(id)
@@ -108,20 +108,20 @@ class RideStoreTest {
     @Test fun appendSampleUpdatesRunningAggregatesIncrementally() = runBlocking {
         val id = store.startRide(startedAtMillis = 0L, startOdoKm = 0, fuelBars = null)
 
-        store.appendSample(id, tMillis = 1L, speedKmh = 30, odometerKm = 0, tripA = 0.0, tripB = 0.0, fuelBars = null, fuelEconKml = null)
+        store.appendSample(id, tMillis = 1L, speedKmh = 30, odometerKm = 0, tripA = 0.0, tripB = 0.0, fuelBars = null, rawByte25 = null, engineTempC = null)
         var r = db.rideDao().getRide(id)!!
         assertEquals(1, r.sampleCount)
         assertEquals(30, r.maxSpeedKmh)
         assertEquals(30.0, r.avgSpeedKmh, 0.0001)
 
-        store.appendSample(id, tMillis = 2L, speedKmh = 70, odometerKm = 0, tripA = 0.0, tripB = 0.0, fuelBars = null, fuelEconKml = null)
+        store.appendSample(id, tMillis = 2L, speedKmh = 70, odometerKm = 0, tripA = 0.0, tripB = 0.0, fuelBars = null, rawByte25 = null, engineTempC = null)
         r = db.rideDao().getRide(id)!!
         assertEquals(2, r.sampleCount)
         assertEquals(70, r.maxSpeedKmh)
         assertEquals(50.0, r.avgSpeedKmh, 0.0001)
 
         // A slower sample must NOT lower max but must update avg.
-        store.appendSample(id, tMillis = 3L, speedKmh = 20, odometerKm = 0, tripA = 0.0, tripB = 0.0, fuelBars = null, fuelEconKml = null)
+        store.appendSample(id, tMillis = 3L, speedKmh = 20, odometerKm = 0, tripA = 0.0, tripB = 0.0, fuelBars = null, rawByte25 = null, engineTempC = null)
         r = db.rideDao().getRide(id)!!
         assertEquals(3, r.sampleCount)
         assertEquals(70, r.maxSpeedKmh)
