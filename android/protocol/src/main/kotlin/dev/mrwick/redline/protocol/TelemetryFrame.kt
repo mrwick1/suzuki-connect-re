@@ -1,6 +1,5 @@
 package dev.mrwick.redline.protocol
 
-import androidx.compose.runtime.Immutable
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -18,7 +17,6 @@ import kotlin.math.roundToInt
  *   bytes 25-27  fuel-economy 24-bit value (legacy decode);
  *                for Gixxer SF 150 use [fuelEconKmlV2] instead (byte 25 / 2)
  */
-@Immutable
 data class TelemetryFrame(
     val speedKmh: Int,
     val odometerKm: Int,
@@ -29,6 +27,10 @@ data class TelemetryFrame(
     val byte23: Int = 0x4E,
     override val raw: ByteArray? = null,
 ) : Frame {
+
+    /** Bytes 23..27 of the decoded frame (copy); empty when [raw] is null. */
+    val rawTail: ByteArray
+        get() = raw?.copyOfRange(23, 28) ?: ByteArray(0)
 
     /**
      * Gixxer SF 150-validated fuel-economy decode (byte 25 / 2).
@@ -51,7 +53,7 @@ data class TelemetryFrame(
         }
 
     /** Encode this frame to its 30-byte on-the-wire representation. */
-    fun encode(): ByteArray {
+    fun encode(mode: ChecksumMode = ChecksumMode.SUM): ByteArray {
         val buf = ByteArray(FRAME_LEN)
         buf[1] = FrameType.TELEMETRY.code
 
@@ -88,13 +90,13 @@ data class TelemetryFrame(
             buf[27] = (v24 and 0xFF).toByte()
         }
 
-        return finalize(buf)
+        return finalize(buf, mode)
     }
 
     companion object {
         /** Decode an a537 frame; throws [IllegalArgumentException] when malformed or wrong type. */
-        fun decode(frame: ByteArray): TelemetryFrame {
-            require(isWellFormed(frame)) { "a537 frame malformed: ${frame.toHexString()}" }
+        fun decode(frame: ByteArray, mode: ChecksumMode = ChecksumMode.SUM): TelemetryFrame {
+            require(isWellFormed(frame, mode)) { "a537 frame malformed: ${frame.toHexString()}" }
             require(frame[1] == FrameType.TELEMETRY.code) {
                 "not an a537 frame (type=0x${"%02x".format(frame[1].toInt() and 0xFF)})"
             }

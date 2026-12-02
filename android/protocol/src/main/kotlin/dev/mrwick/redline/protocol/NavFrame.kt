@@ -1,6 +1,5 @@
 package dev.mrwick.redline.protocol
 
-import androidx.compose.runtime.Immutable
 
 /**
  * a531 — phone -> bike, navigation update.
@@ -23,7 +22,6 @@ import androidx.compose.runtime.Immutable
  *   byte 24     continue_flag ('0' = BLE-graceful-disconnect hint)
  *   bytes 25-27 0xFF padding
  */
-@Immutable
 data class NavFrame(
     val maneuverId: Int,
     val distNext: String,
@@ -37,7 +35,7 @@ data class NavFrame(
 ) : Frame {
 
     /** Encode this frame to its 30-byte on-the-wire representation. */
-    fun encode(): ByteArray {
+    fun encode(mode: ChecksumMode = ChecksumMode.SUM): ByteArray {
         val buf = ByteArray(FRAME_LEN)
         buf[1] = FrameType.NAV.code
         buf[2] = (maneuverId and 0xFF).toByte()
@@ -61,13 +59,13 @@ data class NavFrame(
         buf[26] = 0xFF.toByte()
         buf[27] = 0xFF.toByte()
 
-        return finalize(buf)
+        return finalize(buf, mode)
     }
 
     companion object {
         /** Decode an a531 frame; throws [IllegalArgumentException] when malformed or wrong type. */
-        fun decode(frame: ByteArray): NavFrame {
-            require(isWellFormed(frame)) { "a531 frame malformed: ${frame.toHexString()}" }
+        fun decode(frame: ByteArray, mode: ChecksumMode = ChecksumMode.SUM): NavFrame {
+            require(isWellFormed(frame, mode)) { "a531 frame malformed: ${frame.toHexString()}" }
             require(frame[1] == FrameType.NAV.code) {
                 "not an a531 frame (type=0x${"%02x".format(frame[1].toInt() and 0xFF)})"
             }

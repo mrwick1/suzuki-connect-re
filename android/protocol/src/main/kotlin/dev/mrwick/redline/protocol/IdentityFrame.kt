@@ -1,6 +1,5 @@
 package dev.mrwick.redline.protocol
 
-import androidx.compose.runtime.Immutable
 
 /**
  * a536 — phone -> bike, user identity, sent on (re)connect.
@@ -10,7 +9,6 @@ import androidx.compose.runtime.Immutable
  *   bytes 22-26  0xFF padding
  *   byte 27      'F' (0x46, fresh / new cluster) or 'R' (0x52, reconnect)
  */
-@Immutable
 data class IdentityFrame(
     val name: String,
     val isFresh: Boolean,
@@ -18,7 +16,7 @@ data class IdentityFrame(
 ) : Frame {
 
     /** Encode this frame to its 30-byte on-the-wire representation. */
-    fun encode(): ByteArray {
+    fun encode(mode: ChecksumMode = ChecksumMode.SUM): ByteArray {
         val buf = ByteArray(FRAME_LEN)
         buf[1] = FrameType.IDENTITY.code
         val encoded = name.encodeAscii()
@@ -27,13 +25,13 @@ data class IdentityFrame(
         // bytes 2 + copyLen .. 21 stay 0x00 (NUL padding)
         for (i in 22..26) buf[i] = 0xFF.toByte()
         buf[27] = if (isFresh) 0x46.toByte() else 0x52.toByte()
-        return finalize(buf)
+        return finalize(buf, mode)
     }
 
     companion object {
         /** Decode an a536 frame; throws [IllegalArgumentException] when malformed or wrong type. */
-        fun decode(frame: ByteArray): IdentityFrame {
-            require(isWellFormed(frame)) { "a536 frame malformed: ${frame.toHexString()}" }
+        fun decode(frame: ByteArray, mode: ChecksumMode = ChecksumMode.SUM): IdentityFrame {
+            require(isWellFormed(frame, mode)) { "a536 frame malformed: ${frame.toHexString()}" }
             require(frame[1] == FrameType.IDENTITY.code) {
                 "not an a536 frame (type=0x${"%02x".format(frame[1].toInt() and 0xFF)})"
             }
