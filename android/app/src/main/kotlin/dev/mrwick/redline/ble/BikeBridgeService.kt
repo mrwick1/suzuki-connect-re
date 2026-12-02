@@ -121,7 +121,6 @@ class BikeBridgeService : LifecycleService() {
         // Idle producer: nowPlaying poll + hot settings/range flows (see IdleScreenProducer).
         val idle = IdleScreenProducer(
             settings, nowPlayingProvider, weatherCache, idleClock,
-            RideStore(GixxerDatabase.get(applicationContext).rideDao()),
             bleClient.state,
         )
         idle.start(lifecycleScope)

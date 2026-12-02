@@ -28,7 +28,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -136,12 +135,6 @@ class BleClient(private val context: Context) {
         linkLost(gattSlot.value, LOCAL_FAILURE, LinkEvent.ConnectFailed(null))
     }
 
-    /** Release resources permanently. After close(), this client can't be reused. */
-    suspend fun close() {
-        disconnectInternal()
-        scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
-    }
-
     /**
      * PERF: synchronous teardown hook for use from
      * [android.app.Service.onDestroy], where suspending is not allowed.
@@ -150,9 +143,6 @@ class BleClient(private val context: Context) {
      * `readDeviceInfo()` coroutines are torn down promptly instead of leaking
      * until the process is killed. The GATT layer is already closed by the
      * caller via [disconnect]. Idempotent.
-     *
-     * Prior to this hook, the scope only got cancelled by [close], which is a
-     * `suspend` API and was never invoked anywhere in the app.
      */
     fun shutdown() {
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()

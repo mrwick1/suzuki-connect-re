@@ -1,7 +1,6 @@
 package dev.mrwick.redline.ble
 
 import dev.mrwick.redline.protocol.HeartbeatFrame
-import kotlinx.coroutines.delay
 import java.time.LocalTime
 
 /**
@@ -16,16 +15,6 @@ class HeartbeatLoop(
     private val weatherProvider: () -> Pair<Int, Int>,          // (suzukiCode, tempByte)
     private val clock: () -> LocalTime = { LocalTime.now() },
 ) {
-    /**
-     * Emits a HeartbeatFrame once per second forever (caller cancels via the surrounding coroutine).
-     */
-    suspend fun run(emit: suspend (HeartbeatFrame) -> Unit) {
-        while (true) {
-            emit(buildFrame())
-            delay(HEARTBEAT_INTERVAL_MS)
-        }
-    }
-
     fun buildFrame(): HeartbeatFrame {
         val (battery, charging) = phoneBatteryProvider()
         val bucket = when {
