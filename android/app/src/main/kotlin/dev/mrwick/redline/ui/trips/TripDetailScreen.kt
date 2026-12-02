@@ -74,6 +74,7 @@ import dev.mrwick.redline.analytics.SpeedTrackColors
 import dev.mrwick.redline.data.RideEntity
 import dev.mrwick.redline.data.RideLocationEntity
 import dev.mrwick.redline.data.RideMeta
+import dev.mrwick.redline.data.RideStopEntity
 import dev.mrwick.redline.analytics.RideAnalytics
 import dev.mrwick.redline.export.CsvExporter
 import dev.mrwick.redline.export.GpxExporter
@@ -107,6 +108,8 @@ fun TripDetailScreen(rideId: Long, vm: TripsViewModel) {
     val scope = rememberCoroutineScope()
     var locations by remember(rideId) { mutableStateOf<List<RideLocationEntity>>(emptyList()) }
     LaunchedEffect(rideId) { locations = vm.locationsFor(rideId) }
+    var stops by remember(rideId) { mutableStateOf<List<RideStopEntity>>(emptyList()) }
+    LaunchedEffect(rideId, ride?.endedAtMillis) { stops = vm.stopsFor(rideId) }
     var children by remember(rideId) { mutableStateOf<List<RideEntity>>(emptyList()) }
     LaunchedEffect(rideId, ride?.isMerged) {
         children = if (ride?.isMerged == true) vm.childrenOf(rideId) else emptyList()
@@ -447,6 +450,10 @@ fun TripDetailScreen(rideId: Long, vm: TripsViewModel) {
         Spacer(modifier = Modifier.height(12.dp))
         RideTrackCard(locations = locations, samples = samples)
         Spacer(Modifier.height(12.dp))
+        if (stops.isNotEmpty()) {
+            StopsCard(stops)
+            Spacer(Modifier.height(12.dp))
+        }
         SpeedDistributionCard(samples)
         Spacer(Modifier.height(12.dp))
         EngineTempCard(samples)
@@ -897,6 +904,22 @@ private fun AccordionCard(
                 Spacer(Modifier.height(12.dp))
                 content()
             }
+        }
+    }
+}
+
+/** Stops inside the ride (chai break, fuel stop, traffic jam), oldest-first. Shown only when there are any. */
+@Composable
+private fun StopsCard(stops: List<RideStopEntity>) {
+    val timeFmt = remember { stopTimeFormat() }
+    AccordionCard(title = "STOPS · ${stops.size}", initiallyExpanded = true) {
+        stops.forEach { stop ->
+            Text(
+                stopRowText(stop, timeFmt),
+                style = MaterialTheme.typography.bodyMedium,
+                color = GixxerTokens.textMuted,
+                modifier = Modifier.padding(vertical = 2.dp),
+            )
         }
     }
 }

@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 /**
  * Migration 5 -> 6 on a real SQLite file. The v5 schema below is the exact SQL Room
  * generated for version 5 (`exportSchema` is off, so there is no schema JSON to load).
- * Room opens the file with only [GixxerDatabase.MIGRATION_5_6] registered, so a missing
+ * Room opens the file with only [GixxerDatabase.MIGRATION_5_6] and [GixxerDatabase.MIGRATION_6_7] registered, so a missing
  * migration or a wrong final schema fails the test instead of wiping the data.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -53,9 +53,9 @@ class GixxerDatabaseMigrationTest {
         helper.close()
     }
 
-    private fun openV6(): GixxerDatabase =
+    private fun openV7(): GixxerDatabase =
         Room.databaseBuilder(ctx, GixxerDatabase::class.java, dbName)
-            .addMigrations(GixxerDatabase.MIGRATION_5_6)
+            .addMigrations(GixxerDatabase.MIGRATION_5_6, GixxerDatabase.MIGRATION_6_7)
             .allowMainThreadQueries()
             .build()
             .also { db = it }
@@ -83,7 +83,7 @@ class GixxerDatabaseMigrationTest {
             d.sample(9, 41.25)     // not a multiple of 0.5
         }
 
-        val samples = openV6().rideDao().getSamples(1)
+        val samples = openV7().rideDao().getSamples(1)
 
         fun at(id: Long) = samples.single { it.id == id }
         assertEquals(83, at(1).rawByte25); assertEquals(83, at(1).engineTempC)
@@ -108,7 +108,7 @@ class GixxerDatabaseMigrationTest {
             d.sample(1, 41.5)
         }
 
-        val opened = openV6()
+        val opened = openV7()
 
         assertEquals(12010, opened.rideDao().getRide(1)!!.endOdoKm)
         assertEquals(8.5, opened.fuelFillDao().all().single().litres, 0.0)
