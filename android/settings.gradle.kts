@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "REDLINE"
 include(":app")
+include(":protocol")

@@ -1,6 +1,5 @@
 package dev.mrwick.redline.protocol
 
-import androidx.compose.runtime.Immutable
 
 /**
  * a534 — phone -> bike, missed-call notification.
@@ -17,7 +16,6 @@ import androidx.compose.runtime.Immutable
  *   byte 24      'N' (cellular) or 'W' (WhatsApp)
  *   bytes 25-27  0xFF
  */
-@Immutable
 data class MissedCallFrame(
     val name: String,
     val missedCount: Int = 1,
@@ -26,7 +24,7 @@ data class MissedCallFrame(
 ) : Frame {
 
     /** Encode this frame to its 30-byte on-the-wire representation. */
-    fun encode(): ByteArray {
+    fun encode(mode: ChecksumMode = ChecksumMode.SUM): ByteArray {
         val buf = ByteArray(FRAME_LEN)
         buf[1] = FrameType.MISSED_CALL.code
         buf[2] = 0xFF.toByte()
@@ -40,13 +38,13 @@ data class MissedCallFrame(
         // bytes 6 + copyLen .. 23 stay 0x00
         buf[24] = if (isWhatsapp) 0x57.toByte() else 0x4E.toByte()
         for (i in 25..27) buf[i] = 0xFF.toByte()
-        return finalize(buf)
+        return finalize(buf, mode)
     }
 
     companion object {
         /** Decode an a534 frame; throws [IllegalArgumentException] when malformed or wrong type. */
-        fun decode(frame: ByteArray): MissedCallFrame {
-            require(isWellFormed(frame)) { "a534 frame malformed: ${frame.toHexString()}" }
+        fun decode(frame: ByteArray, mode: ChecksumMode = ChecksumMode.SUM): MissedCallFrame {
+            require(isWellFormed(frame, mode)) { "a534 frame malformed: ${frame.toHexString()}" }
             require(frame[1] == FrameType.MISSED_CALL.code) {
                 "not an a534 frame (type=0x${"%02x".format(frame[1].toInt() and 0xFF)})"
             }

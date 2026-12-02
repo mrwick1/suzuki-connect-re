@@ -1,6 +1,5 @@
 package dev.mrwick.redline.protocol
 
-import androidx.compose.runtime.Immutable
 
 /**
  * a535 — phone -> bike, SMS / WhatsApp / notification message.
@@ -13,7 +12,6 @@ import androidx.compose.runtime.Immutable
  *   byte 25      type-source byte (usually 'N' = 0x4E)
  *   bytes 26-27  0xFF
  */
-@Immutable
 data class SmsFrame(
     val sender: String,
     val messageCount: Int = 1,
@@ -23,7 +21,7 @@ data class SmsFrame(
 ) : Frame {
 
     /** Encode this frame to its 30-byte on-the-wire representation. */
-    fun encode(): ByteArray {
+    fun encode(mode: ChecksumMode = ChecksumMode.SUM): ByteArray {
         val buf = ByteArray(FRAME_LEN)
         buf[1] = FrameType.SMS.code
         buf[2] = 0xFF.toByte()
@@ -36,13 +34,13 @@ data class SmsFrame(
         buf[25] = (typeByte and 0xFF).toByte()
         buf[26] = 0xFF.toByte()
         buf[27] = 0xFF.toByte()
-        return finalize(buf)
+        return finalize(buf, mode)
     }
 
     companion object {
         /** Decode an a535 frame; throws [IllegalArgumentException] when malformed or wrong type. */
-        fun decode(frame: ByteArray): SmsFrame {
-            require(isWellFormed(frame)) { "a535 frame malformed: ${frame.toHexString()}" }
+        fun decode(frame: ByteArray, mode: ChecksumMode = ChecksumMode.SUM): SmsFrame {
+            require(isWellFormed(frame, mode)) { "a535 frame malformed: ${frame.toHexString()}" }
             require(frame[1] == FrameType.SMS.code) {
                 "not an a535 frame (type=0x${"%02x".format(frame[1].toInt() and 0xFF)})"
             }

@@ -11,20 +11,20 @@ package dev.mrwick.redline.protocol
  * Throws [IllegalArgumentException] when the buffer is the wrong length, has
  * an unknown type byte, or fails the per-type integrity / shape checks.
  */
-fun decodeFrame(bytes: ByteArray): Frame {
+fun decodeFrame(bytes: ByteArray, mode: ChecksumMode = ChecksumMode.SUM): Frame {
     require(bytes.size == FRAME_LEN) { "expected $FRAME_LEN bytes, got ${bytes.size}" }
     val type = FrameType.fromByte(bytes[1])
         ?: throw IllegalArgumentException(
             "unknown frame type byte 0x${"%02x".format(bytes[1].toInt() and 0xFF)}"
         )
     return when (type) {
-        FrameType.NAV -> NavFrame.decode(bytes)
-        FrameType.CALL -> CallFrame.decode(bytes)
-        FrameType.HEARTBEAT -> HeartbeatFrame.decode(bytes)
-        FrameType.MISSED_CALL -> MissedCallFrame.decode(bytes)
-        FrameType.SMS -> SmsFrame.decode(bytes)
-        FrameType.IDENTITY -> IdentityFrame.decode(bytes)
-        FrameType.TELEMETRY -> TelemetryFrame.decode(bytes)
+        FrameType.NAV -> NavFrame.decode(bytes, mode)
+        FrameType.CALL -> CallFrame.decode(bytes, mode)
+        FrameType.HEARTBEAT -> HeartbeatFrame.decode(bytes, mode)
+        FrameType.MISSED_CALL -> MissedCallFrame.decode(bytes, mode)
+        FrameType.SMS -> SmsFrame.decode(bytes, mode)
+        FrameType.IDENTITY -> IdentityFrame.decode(bytes, mode)
+        FrameType.TELEMETRY -> TelemetryFrame.decode(bytes, mode)
     }
 }
 

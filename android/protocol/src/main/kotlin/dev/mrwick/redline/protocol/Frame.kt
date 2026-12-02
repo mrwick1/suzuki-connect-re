@@ -40,22 +40,29 @@ enum class FrameType(val code: Byte) {
     }
 }
 
-/** Compute sum(bytes[1..27]) mod 256, mirroring Python `checksum()`. */
-fun checksum(frame: ByteArray): Int {
+/**
+ * Checksum variant at byte 28. SUM = sum(bytes[1..27]) & 0xFF.
+ * INVERTED = (255 - sum) & 0xFF.
+ * DECOMP (OEM app, NOTES.md); only BM11 SUM is CAP-verified on our bike.
+ */
+enum class ChecksumMode { SUM, INVERTED }
+
+/** Compute the byte-28 checksum of [frame]; SUM mirrors Python `checksum()`. */
+fun checksum(frame: ByteArray, mode: ChecksumMode = ChecksumMode.SUM): Int {
     var sum = 0
     // Python: sum(frame[1:28]) — indices 1..27 inclusive.
     for (i in 1..27) {
         sum += (frame[i].toInt() and 0xFF)
     }
-    return sum and 0xFF
+    return if (mode == ChecksumMode.INVERTED) (255 - sum) and 0xFF else sum and 0xFF
 }
 
 /** True when [frame] is the correct length and has valid header, terminator, and checksum. */
-fun isWellFormed(frame: ByteArray): Boolean {
+fun isWellFormed(frame: ByteArray, mode: ChecksumMode = ChecksumMode.SUM): Boolean {
     if (frame.size != FRAME_LEN) return false
     if (frame[0] != HEADER) return false
     if (frame[FRAME_LEN - 1] != TERMINATOR) return false
-    return (frame[28].toInt() and 0xFF) == checksum(frame)
+    return (frame[28].toInt() and 0xFF) == checksum(frame, mode)
 }
 
 /**
@@ -63,11 +70,11 @@ fun isWellFormed(frame: ByteArray): Boolean {
  *
  * Mirrors Python `_finalize()`. Caller is expected to have set bytes 1..27 already.
  */
-fun finalize(buf: ByteArray): ByteArray {
+fun finalize(buf: ByteArray, mode: ChecksumMode = ChecksumMode.SUM): ByteArray {
     require(buf.size == FRAME_LEN) { "buffer must be $FRAME_LEN bytes, got ${buf.size}" }
     buf[0] = HEADER
     buf[FRAME_LEN - 1] = TERMINATOR
-    buf[28] = checksum(buf).toByte()
+    buf[28] = checksum(buf, mode).toByte()
     return buf
 }
 

@@ -1,6 +1,5 @@
 package dev.mrwick.redline.protocol
 
-import androidx.compose.runtime.Immutable
 
 /**
  * a533 — phone -> bike. Despite the "heartbeat" name, this carries a full
@@ -11,7 +10,6 @@ import androidx.compose.runtime.Immutable
  * [tempFPlus115] / [tailConst] are meaningful. For K.g==true (Access 125,
  * Burgman Street), those three are 0xFF padding instead.
  */
-@Immutable
 data class HeartbeatFrame(
     val batteryBucket: String,
     val charging: String,
@@ -35,7 +33,7 @@ data class HeartbeatFrame(
         }
 
     /** Encode this frame to its 30-byte on-the-wire representation. */
-    fun encode(): ByteArray {
+    fun encode(mode: ChecksumMode = ChecksumMode.SUM): ByteArray {
         val buf = ByteArray(FRAME_LEN)
         buf[1] = FrameType.HEARTBEAT.code
         buf[2] = singleAsciiByte(batteryBucket, default = '0')
@@ -66,13 +64,13 @@ data class HeartbeatFrame(
         buf[23] = (tailConst and 0xFF).toByte()
         for (i in 24..27) buf[i] = 0xFF.toByte()
 
-        return finalize(buf)
+        return finalize(buf, mode)
     }
 
     companion object {
         /** Decode an a533 frame; throws [IllegalArgumentException] when malformed or wrong type. */
-        fun decode(frame: ByteArray): HeartbeatFrame {
-            require(isWellFormed(frame)) { "a533 frame malformed: ${frame.toHexString()}" }
+        fun decode(frame: ByteArray, mode: ChecksumMode = ChecksumMode.SUM): HeartbeatFrame {
+            require(isWellFormed(frame, mode)) { "a533 frame malformed: ${frame.toHexString()}" }
             require(frame[1] == FrameType.HEARTBEAT.code) {
                 "not an a533 frame (type=0x${"%02x".format(frame[1].toInt() and 0xFF)})"
             }

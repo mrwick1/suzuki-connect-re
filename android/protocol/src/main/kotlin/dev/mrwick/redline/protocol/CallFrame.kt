@@ -1,6 +1,5 @@
 package dev.mrwick.redline.protocol
 
-import androidx.compose.runtime.Immutable
 
 /**
  * a532 — phone -> bike, incoming call.
@@ -12,7 +11,6 @@ import androidx.compose.runtime.Immutable
  * State byte (23) is '1' or '2'; '2' set in WhatsApp path when str2=="2",
  * and in cellular path when str2!="2" AND missed-call count l!=0.
  */
-@Immutable
 data class CallFrame(
     val number: String,
     val isWhatsapp: Boolean = false,
@@ -21,7 +19,7 @@ data class CallFrame(
 ) : Frame {
 
     /** Encode this frame to its 30-byte on-the-wire representation. */
-    fun encode(): ByteArray {
+    fun encode(mode: ChecksumMode = ChecksumMode.SUM): ByteArray {
         val buf = ByteArray(FRAME_LEN)
         buf[1] = FrameType.CALL.code
         val encoded = number.encodeAscii()
@@ -31,13 +29,13 @@ data class CallFrame(
         buf[22] = if (isWhatsapp) 0x57.toByte() else 0x4E.toByte()
         buf[23] = (state and 0xFF).toByte()
         for (i in 24..27) buf[i] = 0xFF.toByte()
-        return finalize(buf)
+        return finalize(buf, mode)
     }
 
     companion object {
         /** Decode an a532 frame; throws [IllegalArgumentException] when malformed or wrong type. */
-        fun decode(frame: ByteArray): CallFrame {
-            require(isWellFormed(frame)) { "a532 frame malformed: ${frame.toHexString()}" }
+        fun decode(frame: ByteArray, mode: ChecksumMode = ChecksumMode.SUM): CallFrame {
+            require(isWellFormed(frame, mode)) { "a532 frame malformed: ${frame.toHexString()}" }
             require(frame[1] == FrameType.CALL.code) {
                 "not an a532 frame (type=0x${"%02x".format(frame[1].toInt() and 0xFF)})"
             }
