@@ -1,29 +1,29 @@
 package dev.mrwick.redline.notifications
 
+import android.app.Notification
 import android.content.Context
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import dev.mrwick.redline.app.AppGraph
+import dev.mrwick.redline.ble.ConnectionState
 import dev.mrwick.redline.ble.link.WriteQueue
 import dev.mrwick.redline.data.Settings
 // PARKED (2026-06-04): Google Maps navigation is shelved.
 // import dev.mrwick.redline.nav.GoogleMapsParser
 // import dev.mrwick.redline.nav.MapsNavSource
-import dev.mrwick.redline.protocol.CallFrame
-import dev.mrwick.redline.protocol.MissedCallFrame
-import dev.mrwick.redline.protocol.SmsFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Singleton router for every NotificationListener event. Filters by package and
- * routes to: Maps nav parser, phone call/SMS encoders, or allowlisted-app SMS frame.
+ * Singleton router for every NotificationListener event. [AlertClassifier] turns each
+ * notification into an event, [AlertTracker] applies the call and message rules, and
+ * [send] enqueues the frames.
  *
  * Keeps a small allowlist cache so we don't have to round-trip through DataStore
  * on every notification.
@@ -34,7 +34,9 @@ object NotificationDispatcher {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val allowlist = MutableStateFlow<Set<String>>(Settings.DEFAULT_ALLOWLIST)
-    private val callsSeen = mutableMapOf<String, Long>() // key=number, value=tStart for missed-call decision
+    private val classifier = AlertClassifier { allowlist.value }
+    private val tracker = AlertTracker { System.currentTimeMillis() }
+    private var tickJob: Job? = null
 
     // PERF: NotificationListenerService can reconnect (system restarts the
     // listener after notification-access toggles, app updates, etc.). Each
@@ -53,19 +55,19 @@ object NotificationDispatcher {
         scope.launch {
             s.mirrorAllowlist.collect { set -> allowlist.value = set }
         }
+        scope.launch {
+            AppGraph.connectionState.collect { deliver(tracker.setConnected(it is ConnectionState.Ready)) }
+        }
     }
 
     fun onPosted(context: Context, sbn: StatusBarNotification) {
         try {
-            when (sbn.packageName) {
-                // PARKED: Google Maps nav shelved — Maps notifications are ignored.
-                // GoogleMapsParser.PKG_GOOGLE_MAPS -> handleMaps(context, sbn)
-                in PHONE_PACKAGES -> handlePhone(sbn)
-                in SMS_PACKAGES -> handleSms(sbn, isSms = true)
-                else -> {
-                    if (sbn.packageName in allowlist.value) handleSms(sbn, isSms = false)
-                }
-            }
+            // PARKED: Google Maps nav shelved — Maps notifications are ignored.
+            // GoogleMapsParser.PKG_GOOGLE_MAPS -> handleMaps(context, sbn)
+            val event = classifier.classify(
+                sbn.packageName, sbn.key, sbn.notification?.category, sbn.notification?.flags ?: 0, extrasOf(sbn),
+            )
+            deliver(tracker.onEvent(event))
         } catch (t: Throwable) {
             Log.w(tag, "onPosted threw for ${sbn.packageName}", t)
         }
@@ -76,6 +78,11 @@ object NotificationDispatcher {
         // if (sbn.packageName == GoogleMapsParser.PKG_GOOGLE_MAPS) {
         //     MapsNavSource.clear()
         // }
+        try {
+            deliver(tracker.onEvent(classifier.classifyRemoved(sbn.packageName, sbn.key, extrasOf(sbn))))
+        } catch (t: Throwable) {
+            Log.w(tag, "onRemoved threw for ${sbn.packageName}", t)
+        }
     }
 
     // PARKED (2026-06-04): Google Maps navigation is shelved. Revive together
@@ -86,49 +93,33 @@ object NotificationDispatcher {
     //     MapsNavSource.update(parsed)
     // }
 
-    private fun handlePhone(sbn: StatusBarNotification) {
-        val title = sbn.notification?.extras?.getString(android.app.Notification.EXTRA_TITLE) ?: return
-        val text = sbn.notification?.extras?.getString(android.app.Notification.EXTRA_TEXT)?.lowercase() ?: ""
-        if ("incoming" in text || "calling" in text || "ringing" in title.lowercase()) {
-            // Dedup: Android re-posts the same call notification on update; we only want one cluster ping per call.
-            if (!Dedup.firstTime("call:$title")) return
-            val frame = CallFrame(number = title.take(20), isWhatsapp = false, state = 0x31).encode()
-            scope.launch { AppGraph.frameWriter?.enqueue(WriteQueue.Kind.ALERT, frame, "call") }
-            callsSeen[title] = System.currentTimeMillis()
-        } else if ("missed" in text || "missed" in title.lowercase()) {
-            if (!Dedup.firstTime("missed:$title")) return
-            val frame = MissedCallFrame(name = title.take(18), missedCount = 1, isWhatsapp = false).encode()
-            scope.launch { AppGraph.frameWriter?.enqueue(WriteQueue.Kind.ALERT, frame, "missed") }
+    private fun extrasOf(sbn: StatusBarNotification): AlertExtras {
+        val e = sbn.notification?.extras
+        return AlertExtras(
+            title = e?.getString(Notification.EXTRA_TITLE),
+            text = e?.getString(Notification.EXTRA_TEXT),
+            // The badge count is the string key "android.number"; getInt returns 0 when absent.
+            number = e?.getInt("android.number", 0)?.takeIf { it > 0 },
+        )
+    }
+
+    private fun deliver(outs: List<AlertTracker.Out>) {
+        outs.forEach { send(it.frame, it.note) }
+        reschedule()
+    }
+
+    /** The only place that enqueues a frame. */
+    private fun send(frame: ByteArray, note: String) {
+        scope.launch { AppGraph.frameWriter?.enqueue(WriteQueue.Kind.ALERT, frame, note) }
+    }
+
+    @Synchronized
+    private fun reschedule() {
+        tickJob?.cancel()
+        val at = tracker.nextDeadline() ?: run { tickJob = null; return }
+        tickJob = scope.launch {
+            delay((at - System.currentTimeMillis()).coerceAtLeast(0))
+            deliver(tracker.tick())
         }
     }
-
-    private fun handleSms(sbn: StatusBarNotification, isSms: Boolean) {
-        val extras = sbn.notification?.extras ?: return
-        val sender = extras.getString(android.app.Notification.EXTRA_TITLE)?.take(20) ?: return
-        val body = extras.getString(android.app.Notification.EXTRA_TEXT).orEmpty()
-        // Dedup on (package + sender + first 32 chars of body). Stops Spotify/WhatsApp
-        // from re-firing every 1s when they update progress / read-receipts.
-        if (!Dedup.firstTime("${sbn.packageName}:$sender:${body.take(32)}")) return
-        // ASSUMED: count = 1 per notification; future improvement is to read EXTRA_NUMBER if present
-        // ASSUMED: Android exposes the badge count via the magic key "android.number" on N+ but
-        // doesn't expose a Notification.EXTRA_NUMBER constant — using the string literal.
-        val count = extras.getInt("android.number", 1).coerceIn(1, 99)
-        val frame = SmsFrame(
-            sender = sender,
-            messageCount = count,
-            silenced = true,
-            typeByte = if (isSms) 0x4E else 0x57, // 'N' for SMS, 'W' for everything-else (WhatsApp-style)
-        ).encode()
-        scope.launch { AppGraph.frameWriter?.enqueue(WriteQueue.Kind.ALERT, frame, "sms/${sbn.packageName}") }
-    }
-
-    private val PHONE_PACKAGES = setOf(
-        "com.google.android.dialer",
-        "com.android.dialer",
-        "com.samsung.android.dialer",
-    )
-    private val SMS_PACKAGES = setOf(
-        "com.google.android.apps.messaging",
-        "com.android.messaging",
-    )
 }
