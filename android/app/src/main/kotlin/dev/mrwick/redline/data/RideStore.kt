@@ -68,7 +68,12 @@ data class RideSampleEntity(
     val tripAKm: Double,
     val tripBKm: Double,
     val fuelBars: Int?,
-    val fuelEconKml: Double?,
+    /** Legacy column, no longer written or read (a later change drops it). */
+    val fuelEconKml: Double? = null,
+    /** Byte 25 of the a537 frame, 0..255. Null on rows before schema v6 that could not be back-filled. */
+    val rawByte25: Int? = null,
+    /** Engine temperature reading (hypothesis: °C). Null when no reading. */
+    val engineTempC: Int? = null,
 )
 
 /**
@@ -156,10 +161,6 @@ interface RideDao {
     /** Fetch all samples for a ride, oldest-first. */
     @Query("SELECT * FROM ride_samples WHERE rideId = :rideId ORDER BY tMillis ASC")
     suspend fun getSamples(rideId: Long): List<RideSampleEntity>
-
-    /** Lifetime best (max) fuel-economy reading across every sample, or null. */
-    @Query("SELECT MAX(fuelEconKml) FROM ride_samples")
-    suspend fun maxFuelEcon(): Double?
 
     /** Most-recent in-progress top-level ride, or null. */
     @Query("SELECT * FROM rides WHERE endedAtMillis IS NULL AND parentRideId IS NULL ORDER BY startedAtMillis DESC LIMIT 1")
@@ -272,7 +273,8 @@ class RideStore(private val dao: RideDao) {
         tripA: Double,
         tripB: Double,
         fuelBars: Int?,
-        fuelEconKml: Double?,
+        rawByte25: Int?,
+        engineTempC: Int?,
     ) {
         dao.insertSample(
             RideSampleEntity(
@@ -283,7 +285,8 @@ class RideStore(private val dao: RideDao) {
                 tripAKm = tripA,
                 tripBKm = tripB,
                 fuelBars = fuelBars,
-                fuelEconKml = fuelEconKml,
+                rawByte25 = rawByte25,
+                engineTempC = engineTempC,
             )
         )
         val ride = dao.getRide(rideId)
@@ -501,9 +504,6 @@ class RideStore(private val dao: RideDao) {
         val stride = all.size.toDouble() / limit
         return (0 until limit).map { all[(it * stride).toInt().coerceAtMost(all.lastIndex)] }
     }
-
-    /** Lifetime best (max) fuel-economy reading across every sample, or null. */
-    suspend fun maxFuelEcon(): Double? = dao.maxFuelEcon()
 
     /**
      * Append one GPS location to a ride. Independent of [appendSample]; no

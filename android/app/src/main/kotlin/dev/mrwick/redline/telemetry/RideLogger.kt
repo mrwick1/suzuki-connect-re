@@ -129,7 +129,8 @@ class RideLogger(
                 tripA = frame.tripAKm,
                 tripB = frame.tripBKm,
                 fuelBars = frame.fuelBars,
-                fuelEconKml = frame.fuelEconKmlV2 ?: frame.fuelEconKml,
+                rawByte25 = frame.rawByte25,
+                engineTempC = frame.engineTempC,
             )
             if (frame.speedKmh > 0) everMoved = true
             lastSampleMillis = now
