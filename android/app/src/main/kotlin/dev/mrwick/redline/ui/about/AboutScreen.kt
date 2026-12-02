@@ -23,8 +23,7 @@ import dev.mrwick.redline.BuildConfig
 import dev.mrwick.redline.app.AppGraph
 import dev.mrwick.redline.ble.BikeInfo
 import dev.mrwick.redline.ble.ConnectionState
-import dev.mrwick.redline.data.GixxerDatabase
-import dev.mrwick.redline.data.RideStore
+import dev.mrwick.redline.data.UserDataReset
 import dev.mrwick.redline.ui.components.SkeletonLine
 import dev.mrwick.redline.util.CrashHandler
 import kotlinx.coroutines.Dispatchers
@@ -462,9 +461,9 @@ private fun connectionStateLabel(s: ConnectionState): String = when (s) {
  * a manual restart deserves at this stage.
  */
 private suspend fun wipeAllData(context: Context) = withContext(Dispatchers.IO) {
-    // 1. Room ride DB — drop rides (cascades to samples + locations).
-    val db = GixxerDatabase.get(context)
-    RideStore(db.rideDao()).deleteAllRides()
+    // 1. Room DB (rides + samples + locations, fuel fills, service logs) and the
+    //    side DataStores (ride meta, greetings, journey dismissals).
+    UserDataReset.forContext(context).resetAll()
 
     // 2. DataStore preference files. We use Context.dataStoreFile() to find the
     //    on-disk preferences_pb file for each named store and delete it. Names

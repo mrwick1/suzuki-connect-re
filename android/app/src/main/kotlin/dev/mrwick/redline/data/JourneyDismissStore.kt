@@ -30,6 +30,11 @@ private val Context.journeyDismissDataStore: DataStore<Preferences>
 class JourneyDismissStore(private val context: Context) {
     private val key = stringPreferencesKey("dismissed_keys")
 
+    /** Forget every dismissed journey suggestion. */
+    suspend fun clear() {
+        context.journeyDismissDataStore.edit { it.clear() }
+    }
+
     fun observe(): Flow<Set<Long>> = context.journeyDismissDataStore.data
         .map { prefs -> JourneyDismissCodec.decode(prefs[key] ?: "") }
 

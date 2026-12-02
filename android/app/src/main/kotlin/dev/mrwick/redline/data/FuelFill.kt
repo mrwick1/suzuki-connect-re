@@ -42,6 +42,10 @@ interface FuelFillDao {
     @Query("DELETE FROM fuel_fills WHERE id = :id")
     suspend fun delete(id: Long)
 
+    /** Delete every fill (used by "Reset all data"). */
+    @Query("DELETE FROM fuel_fills")
+    suspend fun deleteAll()
+
     /** Snapshot (non-flow) read for one-off computations. */
     @Query("SELECT * FROM fuel_fills ORDER BY tMillis DESC")
     suspend fun all(): List<FuelFillEntity>
@@ -53,6 +57,9 @@ interface FuelFillDao {
  * conflate two unrelated domains (real-time ride aggregation vs. manual log).
  */
 class FuelStore(private val dao: FuelFillDao) {
+    /** Delete every fill. */
+    suspend fun clear() = dao.deleteAll()
+
     /** Insert a fill; returns the new auto-generated id. */
     suspend fun add(
         tMillis: Long,
