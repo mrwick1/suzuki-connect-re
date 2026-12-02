@@ -1,13 +1,17 @@
 package dev.mrwick.redline.telemetry
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.telephony.SignalStrength
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
+import dev.mrwick.redline.util.AppLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,7 +61,10 @@ class PhoneState(private val context: Context) {
         context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         try {
             telephonyManager = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && telephonyCallback != null) {
+            val hasPhoneState = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!hasPhoneState) AppLog.i(TAG, "READ_PHONE_STATE not granted; signal bars stay at default 3")
+            if (hasPhoneState && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && telephonyCallback != null) {
                 telephonyManager?.registerTelephonyCallback(
                     context.mainExecutor,
                     telephonyCallback,
@@ -75,5 +82,9 @@ class PhoneState(private val context: Context) {
                 telephonyManager?.unregisterTelephonyCallback(telephonyCallback)
             }
         } catch (_: Throwable) { /* ignore */ }
+    }
+
+    private companion object {
+        const val TAG = "PhoneState"
     }
 }
