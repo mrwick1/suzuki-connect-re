@@ -539,7 +539,7 @@ Active-ride mode uses BLE-speed gating: the app enters active-ride when `telemet
 
 | Type byte | Count | Rate | Decoded sample | Purpose (hypothesis) |
 |-----------|-------|------|----------------|---------------------|
-| `0x37` ('7') | 163 | every ~5 sec | `.7<speed><odo><tripA><tripB><fuel><FE>.` | **Bike → phone telemetry frame**. Carries speed, odometer, Trip A, Trip B, fuel bars, fuel economy. See "Confirmed a537 notify frame layout" below for the full decode. RETRACTED: earlier hypothesis that byte 25 was engine coolant temperature is wrong — byte 25 is the high byte of a 24-bit fuel-economy fixed-point value (see DISCOVERIES.md 2026-05-24). |
+| `0x37` ('7') | 163 | every ~5 sec | `.7<speed><odo><tripA><tripB><fuel><FE>.` | **Bike → phone telemetry frame**. Carries speed, odometer, Trip A, Trip B, fuel bars, fuel economy. See "Confirmed a537 notify frame layout" below for the full decode. Byte 25: behaves like engine temperature on our SF 150 (1844 frames, see DISCOVERIES.md 2026-12-02). This reverses the 2026-05-24 retraction. Unit °C is a hypothesis. |
 
 ### Confirmed `a537` notify frame layout (DECODED FROM SOURCE 2026-05-23)
 
@@ -561,7 +561,7 @@ pos: 0    1     2-4       5-10        11-16       17-22       23  24       25-27
 | **17-22** | **Trip B (km with decimal)** | Same encoding as Trip A |
 | 23 | (separator) | Always observed as `'N'` (0x4E); not used by parser |
 | **24** | **Fuel level (1-6 bars)** | Byte values: `'1'`=1 bar, `'2'`=2, ..., `'6'`=6 bars, else=0. Also computed as `Byte.toUnsignedInt(b) - 64` for an alternative scaled value `this.K`. |
-| **25-27** | **Fuel economy / consumption** | 24-bit bitfield across 3 bytes. Formula varies by bike model: <br>• **Default (Gixxer SF 150)**: `(bits[0:13] + bits[13:24]/2048) / 10` → km/L <br>• **Access-TFT / Burgman Street-TFT**: `Integer.parseInt(bits[0:24], 2) / 10.0 / 2048` <br>• **Energy Consumption (EV models)**: `Integer.parseInt(bits[0:24], 2) / 10000` |
+| **25-27** | **Byte 25: engine temperature (observed, SF 150); 26-27: `FF FF`** | On our SF 150, byte 25 behaves like engine temperature (warm-up and cool-down curves, DISCOVERIES.md 2026-12-02); bytes 26-27 were `FF FF` in 1844 of 1844 frames. The OEM app's decode below is what the app computes, not what the bike means on this model. OEM formulas: <br>• **Default (Gixxer SF 150)**: `(bits[0:13] + bits[13:24]/2048) / 10` → km/L <br>• **Access-TFT / Burgman Street-TFT**: `Integer.parseInt(bits[0:24], 2) / 10.0 / 2048` <br>• **Energy Consumption (EV models)**: `Integer.parseInt(bits[0:24], 2) / 10000` |
 | 28 | checksum | `sum(payload[1:28]) mod 256` (confirmed) |
 | 29 | terminator | `0x7F` constant |
 
@@ -616,7 +616,7 @@ So the same byte position carries different encodings depending on which Suzuki 
 
 Engine-off sentinel = `0xFFFFFF`. The code does NOT guard against this — decodes to ~819 km/L garbage. Treat any `bytes[25..27] == 0xFFFFFF` as "no data."
 
-**This kills the old M0+ hypothesis that byte 25 alone encoded engine coolant temperature.** Byte 25 is just the high byte of a 24-bit fixed-point number; the X→W→V→U variation we observed during the engine-off capture was noise within the 0xFF sentinel region.
+**Superseded 2026-12-02.** This paragraph said byte 25 was only the high byte of a fuel-economy value. Our frame log of 2026-06-16 to 06-20 shows byte 25 behaves like engine temperature on the SF 150. See DISCOVERIES.md 2026-12-02.
 
 ### Confirmed: checksum algorithm
 

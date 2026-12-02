@@ -2130,3 +2130,25 @@ for trend display (clearly labelled as bike-reported), never as an absolute figu
 (the ~53 figure). byte 25/2 ≈ 64 is close-but-high; candidates: a different scale on
 byte 25, or another byte entirely. Capture cluster avg-mileage readout alongside an HCI
 snoop to pin the exact byte + formula.
+
+## 2026-12-02: a537 byte 25 behaves like engine temperature (retraction of 2026-05-24 reversed)
+
+**What we assumed:** On 2026-05-24 we retracted the M0 idea that byte 25 is engine temperature. The reason was the OEM app's decode: it reads bytes 25-27 as one 24-bit fuel-economy value. On 2026-06-16 we saw that `byte25 / 2` reads about 30% higher than the measured mileage.
+
+**New evidence (CAP, our SF 150):** The app-data backup of 2026-06-20 holds `diag/frames.log`. It has 1844 raw RX a537 frames in 17 sessions, 2026-06-16 to 06-20, odometer 17698 to 17763 km. `tools/b25_report.py` prints the per-session summary. The raw log is not in git.
+
+- Bytes 26-27 were `FF FF` in 1844 of 1844 frames.
+- Byte 25 ranged from 27 to 137.
+- A start after a long rest begins low: 27 (13 h rest), 29 (47 h), 29 (12 h), 34 (3.5 h).
+- A restart after a short stop begins high: 93 (2 min), 97 (3 min), 107 (4 min), 90 (5 min).
+- The value falls while the bike is off: 122 to 107 in 4 min, 89 to 55 in 20 min.
+- The value climbs during a ride and does not follow speed. On 06-20 it went from 29 to 137 over about 1 h, while speed varied from 0 to 61 km/h.
+- Two sessions start high after a long app gap (06-19 19:07, first value 81 after 189 min). The odometer jumped 8 km in that gap, so the bike was ridden while the app did not log. This fits a temperature too.
+
+**Conclusion:** Byte 25 behaves like an engine temperature. It is not a fuel-economy value. The 2026-05-24 retraction was wrong. It relied on the OEM decode for other models and on an assumed "0xFF sentinel noise". The observed bytes (0x41, 0x4D, 0x53-0x59, here 27-137) are not near 0xFF.
+
+**Still a hypothesis:** The unit. Whole degrees Celsius fits: cold values of 27-34 are near an Indian June air temperature, which we did not measure. Which sensor it is (oil, head) is also unknown. To verify with a calibrated check (an IR thermometer at key-on after a cold soak) when the bike is available.
+
+**Effect on the app:** `fuelEconKmlV2` (`byte25 / 2`) and every km/L figure derived from it are not mileage. The 2026-06-16 "over-reads ~30%" finding is explained: an average of ~64 "km/L" is an average byte 25 of ~128. A follow-up code change renames the field to engine temperature and keeps the raw byte.
+
+**Independent support (not evidence for our bike):** Three open-source apps for Suzuki Ride Connect dashes also read byte 25 as engine temperature in °C when bytes 26-27 are `FF FF`. Their observations are from a V-Strom SX and a Gixxer SF 250. We did not use their code.
