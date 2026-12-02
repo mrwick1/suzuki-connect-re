@@ -301,6 +301,22 @@ class Settings(context: Context) {
         ds.edit { it[Keys.MIRROR_ALLOWLIST] = packages }
     }
 
+    /** Engine temp that raises WARMED UP. hypothesis: unit unverified. */
+    val engineWarmC: Flow<Int> =
+        ds.data.map { it[Keys.ENGINE_WARM_C] ?: DEFAULT_ENGINE_WARM_C }
+
+    /** Engine temp that raises ENGINE HOT. hypothesis: unit unverified. */
+    val engineHotC: Flow<Int> =
+        ds.data.map { it[Keys.ENGINE_HOT_C] ?: DEFAULT_ENGINE_HOT_C }
+
+    suspend fun setEngineWarmC(v: Int) {
+        ds.edit { it[Keys.ENGINE_WARM_C] = v }
+    }
+
+    suspend fun setEngineHotC(v: Int) {
+        ds.edit { it[Keys.ENGINE_HOT_C] = v }
+    }
+
     /** Toggle demo-mode (synthetic telemetry stream). */
     suspend fun setDemoMode(v: Boolean) {
         ds.edit { it[Keys.DEMO_MODE] = v }
@@ -434,6 +450,8 @@ class Settings(context: Context) {
         val REFUEL_PROMPT_SNOOZE_ODO = intPreferencesKey("refuel_prompt_snooze_odo")
 
         // Journey-detector thresholds (see Settings.journeyConfig).
+        val ENGINE_WARM_C = intPreferencesKey("engine_warm_c")
+        val ENGINE_HOT_C = intPreferencesKey("engine_hot_c")
         val JOURNEY_GAP_MAX_MIN = intPreferencesKey("journey_gap_max_min")
         val JOURNEY_MIN_SEGMENTS = intPreferencesKey("journey_min_segments")
         val JOURNEY_MIN_TOTAL_KM = intPreferencesKey("journey_min_total_km")
@@ -477,6 +495,10 @@ class Settings(context: Context) {
 
         /** Default fuel-tank capacity (litres) - Gixxer SF 150, user-editable. */
         const val DEFAULT_FUEL_CAPACITY_L: Double = 12.0
+
+        /** hypothesis: 60 / 110, unit unverified; read off the observed curve. See TempAlertRules. */
+        const val DEFAULT_ENGINE_WARM_C: Int = 60
+        const val DEFAULT_ENGINE_HOT_C: Int = 110
 
         /** Default journey-detector thresholds; mirror [JourneyConfig]'s own defaults. */
         const val DEFAULT_JOURNEY_GAP_MAX_MIN: Int = 120
