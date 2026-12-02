@@ -65,4 +65,15 @@ class TrackFilterTest {
         // Good fix 10 m away after 10 s is kept, so the bad fix was not the reference.
         assertTrue(f.accept(fix(10_000, dNorthM = 10.0)))
     }
+
+    @Test fun badFirstFixIsReplacedAfterRepeatedJumps() {
+        val f = TrackFilter()
+        // Bad first fix 5 km off. Real fixes then move 10 m every 10 s but all look like jumps from it.
+        assertTrue(f.accept(fix(0, dNorthM = 5_000.0)))
+        repeat(TrackFilter.MAX_REJECTED_JUMPS) { assertFalse(f.accept(fix(10_000L * (it + 1), dNorthM = 10.0 * it))) }
+        val t = 10_000L * (TrackFilter.MAX_REJECTED_JUMPS + 1)
+        assertTrue(f.accept(fix(t, dNorthM = 10.0 * TrackFilter.MAX_REJECTED_JUMPS)))
+        // The new reference holds: the next real fix is kept.
+        assertTrue(f.accept(fix(t + 10_000, dNorthM = 10.0 * (TrackFilter.MAX_REJECTED_JUMPS + 1))))
+    }
 }

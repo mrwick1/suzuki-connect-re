@@ -2,7 +2,9 @@ package dev.mrwick.redline.telemetry
 
 import dev.mrwick.redline.data.RideStore
 import dev.mrwick.redline.location.LocationSample
+import dev.mrwick.redline.location.Rdp
 import dev.mrwick.redline.location.RideLocationTracker
+import dev.mrwick.redline.location.TrackFilter
 import dev.mrwick.redline.protocol.TelemetryFrame
 import dev.mrwick.redline.rides.TripAction
 import dev.mrwick.redline.rides.TripRules
@@ -61,6 +63,8 @@ class RideLogger(
     private var startOdo: Int = 0
     private var lastFuel: Int? = null
     private var trackerStarted: Boolean = false
+    // Drops inaccurate and jump fixes before they are stored. One per ride; reset on start and recover.
+    private var trackFilter = TrackFilter()
 
     /** Begin observing telemetry; runs until [scope] is cancelled. */
     fun attach(scope: CoroutineScope) {
@@ -99,6 +103,7 @@ class RideLogger(
             val stop = store.getOpenStop(ride.id)
             rideId = ride.id
             stopId = stop?.id
+            trackFilter = TrackFilter()
             startedAtMillis = ride.startedAtMillis
             startOdo = ride.startOdoKm
             lastFuel = last?.fuelBars ?: ride.fuelBarsStart
@@ -130,6 +135,7 @@ class RideLogger(
         mutex.withLock {
             perform(rules.onGps(sample.speedMps, sample.lat, sample.lng), frame = null)
             val id = rideId ?: return
+            if (!trackFilter.accept(sample)) return
             store.appendLocation(
                 rideId = id,
                 tMillis = sample.tMillis,
@@ -172,6 +178,7 @@ class RideLogger(
                 startOdo = a.startOdoKm
                 startedAtMillis = a.atMillis
                 lastFuel = frame?.fuelBars
+                trackFilter = TrackFilter()
                 rideId = store.startRide(
                     startedAtMillis = a.atMillis,
                     startOdoKm = a.startOdoKm,
@@ -212,6 +219,10 @@ class RideLogger(
         if (shouldDiscard(a.everMoved, distance, durationMs)) {
             store.deleteRide(id)
         } else {
+            // Thin the stored track: drop points within Rdp.TOLERANCE_M of the kept line.
+            val track = store.getLocations(id)
+            val kept = Rdp.thin(track, { it.lat }, { it.lng }).mapTo(HashSet()) { it.id }
+            store.deleteLocations(track.filter { it.id !in kept }.map { it.id })
             store.endRide(
                 rideId = id,
                 endedAtMillis = a.endedAtMillis,
