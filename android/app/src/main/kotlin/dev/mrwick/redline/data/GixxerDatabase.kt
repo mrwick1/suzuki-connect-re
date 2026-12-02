@@ -105,10 +105,18 @@ abstract class GixxerDatabase : RoomDatabase() {
 
         /**
          * v6→v7: add the `ride_stops` table. CREATE TABLE is additive, so no existing
-         * row is touched. (Placeholder: body added in the next commit.)
+         * row is touched. The SQL is the statement Room generates for [RideStopEntity].
          */
         internal val MIGRATION_6_7 = object : Migration(6, 7) {
-            override fun migrate(db: SupportSQLiteDatabase) = Unit
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ride_stops` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`rideId` INTEGER NOT NULL, `startedAtMillis` INTEGER NOT NULL, `endedAtMillis` INTEGER, " +
+                        "`lat` REAL, `lng` REAL, `kind` TEXT NOT NULL, " +
+                        "FOREIGN KEY(`rideId`) REFERENCES `rides`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ride_stops_rideId` ON `ride_stops` (`rideId`)")
+            }
         }
 
         /** Return the process-wide [GixxerDatabase], constructing it on first call. */
