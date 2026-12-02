@@ -6,7 +6,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import dev.mrwick.redline.app.AppGraph
 import dev.mrwick.redline.ble.ConnectionState
-import dev.mrwick.redline.ble.FrameWriter
+import dev.mrwick.redline.ble.link.WriteQueue
 import dev.mrwick.redline.data.Settings
 // PARKED (2026-06-04): Google Maps navigation is shelved.
 // import dev.mrwick.redline.nav.GoogleMapsParser
@@ -110,7 +110,7 @@ object NotificationDispatcher {
 
     /** The only place that enqueues a frame. */
     private fun send(frame: ByteArray, note: String) {
-        scope.launch { AppGraph.frameWriter?.enqueue(FrameWriter.Entry(FrameWriter.Priority.URGENT, frame, note)) }
+        scope.launch { AppGraph.frameWriter?.enqueue(WriteQueue.Kind.ALERT, frame, note) }
     }
 
     @Synchronized

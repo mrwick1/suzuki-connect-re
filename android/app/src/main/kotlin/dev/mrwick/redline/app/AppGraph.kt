@@ -5,7 +5,7 @@ import dev.mrwick.redline.ble.BikeInfo
 import dev.mrwick.redline.ble.BleClient
 import dev.mrwick.redline.ble.ConnectionState
 import dev.mrwick.redline.ble.FrameStream
-import dev.mrwick.redline.ble.FrameWriter
+import dev.mrwick.redline.ble.link.WriteQueue
 import dev.mrwick.redline.data.GixxerDatabase
 import dev.mrwick.redline.data.QuickDestinations
 import dev.mrwick.redline.data.RideMetaStore
@@ -33,7 +33,7 @@ object AppGraph {
 
     /** Wired by BikeBridgeService when it constructs the real client. */
     @Volatile var bleClient: BleClient? = null
-    @Volatile var frameWriter: FrameWriter? = null
+    @Volatile var frameWriter: WriteQueue? = null
     @Volatile var navMux: NavMux? = null
 
     // Transient on-bike test toggles (NOT persisted). Set from DeveloperSettings,
@@ -77,13 +77,13 @@ object AppGraph {
 
     /**
      * Composer / dev tools call this. Returns false if no BLE client is wired yet.
-     * Real send goes through FrameWriter so it respects pacing + priorities.
+     * Real send goes through the WriteQueue so it respects pacing + priorities.
      */
     suspend fun sendFrame(bytes: ByteArray): Boolean {
         if (bytes.size != 30) return false
         val writer = frameWriter
         return if (writer != null) {
-            writer.enqueue(FrameWriter.Entry(FrameWriter.Priority.URGENT, bytes, note = "composer"))
+            writer.enqueue(WriteQueue.Kind.ALERT, bytes, note = "composer")
             true
         } else {
             bleClient?.write(bytes) ?: false
