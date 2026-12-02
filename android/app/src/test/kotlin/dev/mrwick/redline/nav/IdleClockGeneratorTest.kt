@@ -59,10 +59,16 @@ class IdleClockGeneratorTest {
     }
 
     @Test
-    fun `frame has generic arrow and good status flags`() {
+    fun `frame has no-maneuver byte and good status flags`() {
         val frame = IdleClockGenerator(clock = { LocalTime.of(10, 30) })
             .build(suzukiWeatherCode = 1, tempCelsius = 22.0)
-        assertEquals(ManeuverMap.DEFAULT_CLUSTER_BYTE, frame.maneuverId)
+        // docs/oem-behavior.md §3.2/§4: the OEM sends byte 2 = 0x2E (46) only in degraded
+        // status; the M0 capture has 1592 a531 frames with byte 2 0x2E at status '0'.
+        // The OEM has no idle layout (§4), so the doc does not say what an idle frame with
+        // status '1' should carry. Keeping 46 (renders no arrow, hypothesis, not verified
+        // on the bike). to verify: ManeuverSweep on the bike.
+        assertEquals(ManeuverMap.NO_MANEUVER_BYTE, frame.maneuverId)
+        assertEquals(46, frame.maneuverId)
         assertEquals("1", frame.status)
         assertEquals("1", frame.continueFlag)
     }

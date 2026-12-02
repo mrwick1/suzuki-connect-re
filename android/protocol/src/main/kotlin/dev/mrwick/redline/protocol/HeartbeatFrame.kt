@@ -9,6 +9,18 @@ package dev.mrwick.redline.protocol
  * For the K.g==false branch (Gixxer SF 150, Avenis, others), [weather] /
  * [tempFPlus115] / [tailConst] are meaningful. For K.g==true (Access 125,
  * Burgman Street), those three are 0xFF padding instead.
+ *
+ * Field meanings (docs/oem-behavior.md §8, NOTES-ONLY (code, wire)):
+ *   [batteryBucket]  byte 2, phone battery bucket '3'/'2'/'1'/'0' (75/50/25 % cuts)
+ *   [charging]       byte 3, 'Y'/'N'
+ *   [speedStr]       bytes 4-6, OEM `c.P`: a 3-digit value from SharedPreferences, constant
+ *                    `214` over a whole ride. Hypothesis: a stored setting such as a
+ *                    speed-alert limit, not live speed (doc GAP-31, not verified). The
+ *                    name is kept because renaming would touch out-of-scope files.
+ *   [signalStatus]   byte 7, cell bars '1'..'3', 0x00 for none
+ *   [timeHhmmss]     bytes 8-13, 12 h `hhmmss`, no AM/PM
+ *   [smsPending]     byte 14, OEM `i0` (SMS/notification clear flag): 'Y' pending, 'N' none
+ *   [callPending]    byte 15, OEM `j0` (call clear flag): same encoding
  */
 data class HeartbeatFrame(
     val batteryBucket: String,

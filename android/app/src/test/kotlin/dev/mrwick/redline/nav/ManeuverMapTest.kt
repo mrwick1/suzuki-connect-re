@@ -289,4 +289,38 @@ class ManeuverMapTest {
         assertEquals(MapplsIdGuesser.DEFAULT_MAPPLS_ID, MapplsIdGuesser.fromText("Head toward MG Road"))
         assertEquals(MapplsIdGuesser.DEFAULT_MAPPLS_ID, MapplsIdGuesser.fromText("Head along the river"))
     }
+
+    @Test
+    fun `every Mappls ID matches docs-oem-behavior section 3_4 default branch`() {
+        // docs/oem-behavior.md §3.4 (NOTES-ONLY (code): A0.C). Full table, default branch.
+        val expected = mapOf(
+            0 to 1, 1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8,
+            8 to 9, 9 to 9, 10 to 9, 11 to 11, 12 to 12, 13 to 13, 14 to 14,
+            15 to 31, 16 to 32, 17 to 29, 18 to 30, 19 to 27, 20 to 28,
+            21 to 33, 22 to 34, 23 to 35, 24 to 36, 25 to 37,
+            26 to 31, 27 to 31, 28 to 31, 30 to 32, 31 to 32, 41 to 39,
+            50 to 40, 51 to 41, 52 to 42, 53 to 15, 54 to 16, 55 to 17, 56 to 18, 57 to 19,
+            58 to 46, 59 to 47, 60 to 48, 61 to 49, 62 to 50, 63 to 51, 64 to 52,
+            65 to 20, 66 to 21, 67 to 22, 68 to 23, 69 to 24, 70 to 25, 71 to 26,
+            72 to 45, 73 to 38, 74 to 44, 75 to 10,
+        )
+        for (id in -1..80) {
+            assertEquals("Mappls $id", expected[id], ManeuverMap.mapplsIdToClusterByte(id, null))
+        }
+    }
+
+    @Test
+    fun `Burgman-like branch changes only Mappls 58 and 74`() {
+        assertEquals(44, ManeuverMap.mapplsIdToClusterByte(58, "Access"))
+        assertEquals(38, ManeuverMap.mapplsIdToClusterByte(74, null, btid = "SBS51X"))
+        assertEquals(47, ManeuverMap.mapplsIdToClusterByte(59, "Access"))
+    }
+
+    @Test
+    fun `cluster icon bytes are unique except the documented duplicates`() {
+        // Byte 44 and 38 each have two Mappls sources but one enum entry each.
+        assertEquals(ClusterIcon.entries.size, ClusterIcon.entries.map { it.byte }.toSet().size)
+        assertEquals(8, ClusterIcon.STRAIGHT.byte)
+        assertEquals(ManeuverMap.DEFAULT_CLUSTER_BYTE, ClusterIcon.STRAIGHT.byte)
+    }
 }
