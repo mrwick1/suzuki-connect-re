@@ -30,6 +30,7 @@ import dev.mrwick.redline.analytics.RangeEstimator
 import dev.mrwick.redline.app.AppGraph
 import dev.mrwick.redline.ble.ConnectionState
 import dev.mrwick.redline.protocol.TelemetryFrame
+import dev.mrwick.redline.thermal.TempHistory
 import dev.mrwick.redline.ui.components.BentoTile
 import dev.mrwick.redline.ui.components.OdometerNumber
 import dev.mrwick.redline.ui.components.Sweep
@@ -168,20 +169,46 @@ private fun TripTile(label: String, value: Double?, modifier: Modifier) {
     }
 }
 
+/** hypothesis: gauge full scale 160. Ride DB shows readings up to 159; unit unverified. */
+private const val TEMP_GAUGE_MAX = 160f
+
 @Composable
 private fun EngineTempTile(t: TelemetryFrame?) {
     val temp = t?.engineTempC
-    BentoTile(Modifier.fillMaxWidth().height(110.dp)) {
+    val samples by TempHistory.samples.collectAsStateWithLifecycle()
+    BentoTile(Modifier.fillMaxWidth()) {
         Text("ENGINE TEMP · UNVERIFIED UNIT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            if (temp != null) {
-                OdometerNumber(value = temp.toLong(), style = GixxerMono.display.copy(fontSize = 44.sp), color = GixxerBrand.accent)
-            } else {
-                Text("—", style = GixxerMono.display.copy(fontSize = 44.sp), color = GixxerBrand.accent)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {
+                    contentDescription = if (temp != null) "Engine temperature $temp" else "Engine temperature unavailable"
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Sweep(progress = ((temp ?: 0) / TEMP_GAUGE_MAX).coerceIn(0f, 1f), modifier = Modifier.size(140.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    if (temp != null) {
+                        OdometerNumber(value = temp.toLong(), style = GixxerMono.display.copy(fontSize = 36.sp), color = GixxerBrand.accent)
+                    } else {
+                        Text("—", style = GixxerMono.display.copy(fontSize = 36.sp), color = GixxerBrand.accent)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("°C?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                }
             }
-            Spacer(Modifier.width(6.dp))
-            Text("°C?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        if (samples.size >= 2) {
+            Spacer(Modifier.height(10.dp))
+            Text("LAST 30 MIN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            TraceChart(
+                points = samples.map { (it.tempC / TEMP_GAUGE_MAX).coerceIn(0f, 1f) },
+                animateDraw = false,
+                strokeWidth = 3.dp,
+                modifier = Modifier.fillMaxWidth().height(70.dp),
+            )
         }
     }
 }
