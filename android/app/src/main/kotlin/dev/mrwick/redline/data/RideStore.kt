@@ -271,6 +271,10 @@ interface RideDao {
     @Query("SELECT * FROM ride_locations WHERE rideId = :rideId ORDER BY tMillis ASC")
     suspend fun getLocations(rideId: Long): List<RideLocationEntity>
 
+    /** Delete GPS locations by id. */
+    @Query("DELETE FROM ride_locations WHERE id IN (:ids)")
+    suspend fun deleteLocations(ids: List<Long>)
+
     /** Most recent telemetry sample of a ride, or null when it has none. */
     @Query("SELECT * FROM ride_samples WHERE rideId = :rideId ORDER BY tMillis DESC LIMIT 1")
     suspend fun getLastSample(rideId: Long): RideSampleEntity?
@@ -593,6 +597,11 @@ class RideStore(private val dao: RideDao) {
 
     /** Fetch all GPS locations for a ride, oldest-first. */
     suspend fun getLocations(rideId: Long): List<RideLocationEntity> = dao.getLocations(rideId)
+
+    /** Delete GPS locations by id, in chunks that stay under SQLite's 999 bind-argument limit. */
+    suspend fun deleteLocations(ids: List<Long>) {
+        ids.chunked(500).forEach { dao.deleteLocations(it) }
+    }
 
     /** Most recent telemetry sample of a ride, or null. */
     suspend fun getLastSample(rideId: Long): RideSampleEntity? = dao.getLastSample(rideId)
