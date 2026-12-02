@@ -180,26 +180,3 @@ fun LocationPermissionRow() {
         )
     }
 }
-
-/** Convenience wrapper around [PermissionRow] for cellular signal bars on the dash. */
-@Composable
-fun PhoneStatePermissionRow() {
-    var refreshTick by remember { mutableStateOf(0) }
-    val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { _ -> refreshTick++ }
-    androidx.compose.runtime.key(refreshTick) {
-        PermissionRow(
-            title = "Phone signal bars on the dash",
-            rationale = "Optional — without this, the dash always shows 3 signal bars.",
-            grantedRationale = "Granted — the dash shows your phone's signal strength.",
-            isGranted = { ctx ->
-                ContextCompat.checkSelfPermission(
-                    ctx,
-                    Manifest.permission.READ_PHONE_STATE,
-                ) == PackageManager.PERMISSION_GRANTED
-            },
-            onGrant = { launcher.launch(Manifest.permission.READ_PHONE_STATE) },
-        )
-    }
-}

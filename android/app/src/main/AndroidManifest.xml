@@ -15,9 +15,6 @@
          now needed at runtime on all API levels for ride GPX export. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
-    <!-- Cellular signal strength for the signal bars sent to the dash (TelephonyCallback) -->
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
-
     <!-- Foreground service (BLE link) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />

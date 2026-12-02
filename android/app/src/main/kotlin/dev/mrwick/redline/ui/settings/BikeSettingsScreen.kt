@@ -105,11 +105,6 @@ fun BikeSettingsScreen(
             }
         }
         item {
-            SettingsSection("Phone") {
-                PhoneStatePermissionRow()
-            }
-        }
-        item {
             SafetySection(safetyVm)
         }
     }
