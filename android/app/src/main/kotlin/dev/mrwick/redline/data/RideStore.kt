@@ -214,6 +214,17 @@ interface RideDao {
         deleteRide(parentId)
     }
 
+    /**
+     * Delete a ride together with any child segments (merged parent), in one
+     * transaction. Samples and locations go with their rides via FK cascade.
+     */
+    @androidx.room.Transaction
+    suspend fun deleteRideTree(rideId: Long) {
+        val childIds = getChildren(rideId).map { it.id }
+        if (childIds.isNotEmpty()) deleteRides(childIds)
+        deleteRide(rideId)
+    }
+
     /** Insert one GPS location for a ride; returns the new auto-generated id. */
     @Insert suspend fun insertLocation(loc: RideLocationEntity): Long
 
@@ -326,6 +337,9 @@ class RideStore(private val dao: RideDao) {
 
     /** Delete a ride and its samples (cascade). */
     suspend fun deleteRide(id: Long) = dao.deleteRide(id)
+
+    /** Delete a ride plus its merged child segments and all their samples/locations. */
+    suspend fun deleteRideTree(id: Long) = dao.deleteRideTree(id)
 
     /**
      * Delete every ride and its samples / locations (cascade).

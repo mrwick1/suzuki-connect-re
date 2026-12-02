@@ -66,7 +66,7 @@ class RideLogger(
                 val id = rideId ?: continue
                 val now = System.currentTimeMillis()
                 if (now - lastSampleMillis > silenceTimeoutMs) {
-                    endRideInternal()
+                    endRideInternal(endedByWatchdog = true)
                 }
                 // Suppress unused-id warning while keeping the cheap pre-check.
                 @Suppress("UNUSED_EXPRESSION") id
@@ -140,7 +140,7 @@ class RideLogger(
     /** End the active ride (if any). Safe to call repeatedly. */
     suspend fun endRide() = endRideInternal()
 
-    private suspend fun endRideInternal() {
+    private suspend fun endRideInternal(endedByWatchdog: Boolean = false) {
         mutex.withLock {
             val id = rideId
             // Always clear connect-time state, even if no ride ever started
@@ -155,7 +155,8 @@ class RideLogger(
             val endOdo = last?.odometerKm ?: startOdo
             val distance = endOdo - startOdo
             val now = System.currentTimeMillis()
-            val durationMs = now - lastSampleMillis  // proxy for ride duration
+            val endedAt = rideEndMillis(lastSampleMillis, now, endedByWatchdog)
+            val durationMs = rideDurationMs(startedAtMillis, lastSampleMillis, now, endedByWatchdog)
 
             // Discard noise: never-moved (parked key-on capture) or a key-on/off
             // blip (moved but < 1 km in < 30 s). See shouldDiscard for full logic.
@@ -166,7 +167,7 @@ class RideLogger(
                 val name = autoName(startedAtMillis, distance)
                 store.endRide(
                     rideId = id,
-                    endedAtMillis = now,
+                    endedAtMillis = endedAt,
                     endOdoKm = endOdo,
                     fuelBarsEnd = lastFuel,
                     name = name,
@@ -187,6 +188,18 @@ class RideLogger(
         // Minimum elapsed time + distance below which a "ride" is treated as
         // noise and silently dropped on end (instead of polluting the log).
         internal const val MIN_RIDE_DURATION_MS = 30_000L
+
+        /** End time of a ride: last sample when the silence watchdog ended it, else [now]. */
+        fun rideEndMillis(lastSampleAt: Long, now: Long, endedByWatchdog: Boolean): Long =
+            if (endedByWatchdog) lastSampleAt else now
+
+        /** Ride duration: end time minus ride start time. */
+        fun rideDurationMs(
+            startedAt: Long,
+            lastSampleAt: Long,
+            now: Long,
+            endedByWatchdog: Boolean,
+        ): Long = rideEndMillis(lastSampleAt, now, endedByWatchdog) - startedAt
 
         /**
          * Whether a finishing ride is noise that should be dropped instead of

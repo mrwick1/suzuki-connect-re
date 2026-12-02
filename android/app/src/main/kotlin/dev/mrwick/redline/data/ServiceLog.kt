@@ -42,6 +42,10 @@ interface ServiceLogDao {
     @Query("SELECT * FROM service_logs ORDER BY tMillis DESC")
     suspend fun all(): List<ServiceLogEntity>
 
+    /** Delete every service entry (used by "Reset all data"). */
+    @Query("DELETE FROM service_logs")
+    suspend fun deleteAll()
+
     /** Delete a service entry by id. No-op if already gone. */
     @Query("DELETE FROM service_logs WHERE id = :id")
     suspend fun delete(id: Long)
@@ -53,6 +57,9 @@ interface ServiceLogDao {
  * cross-table joins required.
  */
 class ServiceLogStore(private val dao: ServiceLogDao) {
+    /** Delete every service entry. */
+    suspend fun clear() = dao.deleteAll()
+
     /**
      * Insert one service entry with `tMillis = now`. Returns the new id.
      *

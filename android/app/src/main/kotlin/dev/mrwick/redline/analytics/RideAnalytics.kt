@@ -130,13 +130,12 @@ object RideAnalytics {
      * [PersonalBests.bestFuelEconKml], if no sample has a non-null
      * fuelEconKml value).
      *
-     * "Most rides in a day" is computed in UTC days because we don't have a
-     * zone here — for a single-rider single-bike app this is close enough to
-     * the local-day grouping the user sees in the heatmap.
+     * "Most rides in a day" groups rides by local day in [zone].
      */
     fun personalBests(
         rides: List<RideEntity>,
         samples: List<RideSampleEntity>,
+        zone: ZoneId = ZoneId.systemDefault(),
     ): PersonalBests {
         if (rides.isEmpty()) {
             return PersonalBests(null, null, null, null)
@@ -146,7 +145,7 @@ object RideAnalytics {
         }
         val topSpeed = rides.maxOf { it.maxSpeedKmh }
         val bestEcon = samples.mapNotNull { it.fuelEconKml }.maxOrNull()
-        val ridesPerDay = rides.groupingBy { it.startedAtMillis / 86_400_000L }
+        val ridesPerDay = rides.groupingBy { Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate() }
             .eachCount()
         val mostInDay = ridesPerDay.values.maxOrNull()
         return PersonalBests(

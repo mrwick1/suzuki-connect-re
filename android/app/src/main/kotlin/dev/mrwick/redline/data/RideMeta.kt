@@ -111,6 +111,9 @@ class RideMetaStore(context: Context) {
 
     private val ds: DataStore<Preferences> = context.rideMetaDataStore
 
+    /** Remove all ride meta (favourites, tags, notes). */
+    suspend fun clear() { ds.edit { it.clear() } }
+
     /** Observe the full meta map, keyed by [startedAtMillis]. Emits immediately on subscribe. */
     fun observe(): Flow<Map<Long, RideMeta>> =
         ds.data.map { prefs ->

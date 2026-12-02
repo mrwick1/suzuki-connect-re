@@ -243,9 +243,9 @@ class TripsViewModel(context: Context) : ViewModel() {
     suspend fun samplesForSparkline(rideId: Long, limit: Int = 60): List<RideSampleEntity> =
         store.getSamplesLimited(rideId, limit)
 
-    /** Delete a ride and its samples (cascade) from the store. */
+    /** Delete a ride, its merged children and their samples from the store. */
     fun delete(rideId: Long) {
-        viewModelScope.launch { store.deleteRide(rideId) }
+        viewModelScope.launch { store.deleteRideTree(rideId) }
     }
 
     /**

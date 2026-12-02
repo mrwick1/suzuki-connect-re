@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.map
 class Greetings(context: Context) {
     private val ds: DataStore<Preferences> = context.greetingsDataStore
 
+    /** Drop the saved list; [list] falls back to the defaults. */
+    suspend fun clear() { ds.edit { it.clear() } }
+
     /** Current list of greeting templates; never empty. */
     val list: Flow<List<String>> =
         ds.data.map { prefs ->
