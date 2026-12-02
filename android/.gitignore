@@ -6,6 +6,7 @@
 /build
 /app/build
 /protocol/build
+/dashsim/build
 /captures
 .externalNativeBuild
 .cxx
