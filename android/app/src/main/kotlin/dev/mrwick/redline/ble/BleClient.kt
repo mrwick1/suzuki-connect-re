@@ -98,6 +98,27 @@ class BleClient(private val context: Context) {
         scheduleAttempt(synchronized(policy) { policy.begin() })
     }
 
+    /**
+     * Presence says the bike is in range: connect directly now and restart the retry tiers.
+     * No-op without a MAC, or while Ready or Discovering.
+     */
+    fun connectNow() {
+        if (lastMac == null) return
+        if (_state.value is ConnectionState.Ready || _state.value is ConnectionState.Discovering) return
+        AppLog.i(tag, "connectNow()")
+        scheduleAttempt(synchronized(policy) { policy.begin() })
+    }
+
+    /**
+     * Presence says the bike left: drop pending retries and scans and wait in deep sleep
+     * (autoConnect only). No-op without a MAC or while Ready.
+     */
+    fun idle() {
+        if (lastMac == null || _state.value is ConnectionState.Ready) return
+        AppLog.i(tag, "idle(): deep sleep")
+        scheduleAttempt(synchronized(policy) { policy.enterDeepSleep() })
+    }
+
     /** Tear down the connection and stop retrying. Idempotent. */
     fun disconnect() {
         AppLog.i(tag, "disconnect()")

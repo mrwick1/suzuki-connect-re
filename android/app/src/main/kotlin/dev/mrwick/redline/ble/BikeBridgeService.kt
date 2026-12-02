@@ -177,6 +177,7 @@ class BikeBridgeService : LifecycleService() {
         FramePumps(bleClient, frameWriter, heartbeatLoop, navMux).start(lifecycleScope)
 
         link.startBikeConnection(lifecycleScope)
+        PresenceHub.attach(this, lifecycleScope, bleClient, settings)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -207,6 +208,7 @@ class BikeBridgeService : LifecycleService() {
             super.onDestroy()
             return
         }
+        PresenceHub.detach()
         demoSource.stop()
         // R1: flush the ride logger synchronously BEFORE super.onDestroy() cancels
         // lifecycleScope. A fire-and-forget launch would be cancelled mid-write

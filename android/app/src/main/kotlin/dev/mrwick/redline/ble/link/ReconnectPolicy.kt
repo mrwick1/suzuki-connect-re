@@ -64,6 +64,13 @@ class ReconnectPolicy(private val nowMs: () -> Long) {
         return ReconnectAction(ReconnectAction.Mode.DIRECT, 0L, DIRECT_ATTEMPT_TIMEOUT_MS)
     }
 
+    /** Go to deep sleep now (presence says the bike left). The outage clock is set so later failures stay in deep sleep. [LinkEvent.Ready] or [begin] resets it. */
+    fun enterDeepSleep(): ReconnectAction {
+        outageStartMs = nowMs() - DEEP_SLEEP_AFTER_MS
+        deepSleeping = true
+        return ReconnectAction(ReconnectAction.Mode.DEEP_SLEEP, 0L, null)
+    }
+
     /** Returns the next attempt to make, or null when no action is needed. */
     fun onEvent(event: LinkEvent): ReconnectAction? = when (event) {
         LinkEvent.Ready -> {

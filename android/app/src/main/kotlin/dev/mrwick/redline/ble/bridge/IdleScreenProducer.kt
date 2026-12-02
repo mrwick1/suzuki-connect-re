@@ -1,13 +1,12 @@
 package dev.mrwick.redline.ble.bridge
 
-import dev.mrwick.redline.analytics.RangeEstimator
+import dev.mrwick.redline.analytics.RangeTracker
 import dev.mrwick.redline.ble.ConnectionState
 import dev.mrwick.redline.data.RideStore
 import dev.mrwick.redline.data.Settings
 import dev.mrwick.redline.nav.IdleClockGenerator
 import dev.mrwick.redline.notifications.NowPlayingProvider
 import dev.mrwick.redline.protocol.NavFrame
-import dev.mrwick.redline.telemetry.TelemetryRepository
 import dev.mrwick.redline.weather.WeatherCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -16,7 +15,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -60,7 +58,6 @@ class IdleScreenProducer(
     private val rideStore: RideStore,
     private val connectionState: StateFlow<ConnectionState>,
 ) {
-    private lateinit var kmPerBarFlow: StateFlow<Double?>
     private lateinit var nowPlayingOnClusterFlow: StateFlow<Boolean>
     private lateinit var rangeOnClusterFlow: StateFlow<Boolean>
 
@@ -86,15 +83,8 @@ class IdleScreenProducer(
             val frame = when (slot) {
                 IdleSlot.NOW_PLAYING -> idleClock.buildNowPlaying(track!!.forCluster())
                 IdleSlot.RANGE -> {
-                    val bars = TelemetryRepository.latest.value?.fuelBars
-                    // Use real km/bar history; show "----" when no history yet
-                    // rather than a number the rider might mistake for measured.
-                    // FALLBACK_KM_PER_BAR (50.0) is ASSUMED/anecdotal — only
-                    // used when kmPerBarFlow.value is non-null (it won't be
-                    // until history exists; the null guard below returns null →
-                    // buildRange emits "----" safely).
-                    val kmPerBar = kmPerBarFlow.value
-                    idleClock.buildRange(RangeEstimator.estimateRemainingKm(bars, kmPerBar))
+                    // RangeModel estimate; "----" until the first valid fuel frame.
+                    idleClock.buildRange(RangeTracker.estimate.value?.rangeKm)
                 }
                 IdleSlot.CLOCK -> idleClock.build(wcode, tempFromByte(tbyte))
             }
@@ -121,13 +111,6 @@ class IdleScreenProducer(
                 delay(5_000)
             }
         }
-
-        // km-per-fuel-bar derived from this rider's history (median over rides
-        // with both fuelBarsStart/End). Null until enough history exists; falls
-        // back to RangeEstimator.FALLBACK_KM_PER_BAR (ASSUMED ~50, flagged).
-        kmPerBarFlow = rideStore.observeRides()
-            .map { RangeEstimator.kmPerBar(it) }
-            .stateIn(scope, SharingStarted.Eagerly, null)
 
         // R4: cache the DataStore booleans as hot StateFlows so the idle
         // producer can read .value instead of spinning a fresh DataStore collector

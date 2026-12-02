@@ -127,7 +127,7 @@ object AllBikeExporter {
             }
             val tank = FuelTankEstimator.estimate(
                 fills = fills, currentOdometerKm = currentOdoKm, avgKmPerL = avgKmPerL,
-                bikeLiveKmPerL = null, bikeFuelBars = currentFuelBars, capacityL = tankCapacityL,
+                bikeFuelBars = currentFuelBars, capacityL = tankCapacityL,
             )
             if (tank != null) {
                 appendLine("Current tank: ${"%.1f".format(tank.litresLeft)} L (${(tank.percent * 100).toInt()}%), range ~${tank.rangeKm.toInt()} km (est.)${if (tank.isRough) " [rough, pre-first-fill]" else ""}")

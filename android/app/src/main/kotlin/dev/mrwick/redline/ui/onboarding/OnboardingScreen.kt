@@ -61,6 +61,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.mrwick.redline.ble.BikeBridgeService
 import dev.mrwick.redline.notifications.NotificationCaptureService
+import dev.mrwick.redline.ui.settings.CompanionAssociationEffect
 import dev.mrwick.redline.ui.theme.GixxerTokens
 
 /**
@@ -76,6 +77,7 @@ import dev.mrwick.redline.ui.theme.GixxerTokens
  */
 @Composable
 fun OnboardingScreen(vm: OnboardingViewModel) {
+    CompanionAssociationEffect(vm.association)
     val step by vm.step.collectAsStateWithLifecycle()
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

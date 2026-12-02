@@ -100,7 +100,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 fills = fills,
                 currentOdometerKm = latest?.odometerKm ?: lastTelem?.odometerKm ?: rideOdo,
                 avgKmPerL = MileageAnalytics.averageKmPerL(fills),
-                bikeLiveKmPerL = null,
                 bikeFuelBars = latest?.fuelBars ?: lastTelem?.fuelBars,
                 capacityL = capacity,
             )

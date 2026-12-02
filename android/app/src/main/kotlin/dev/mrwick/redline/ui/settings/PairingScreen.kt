@@ -46,6 +46,7 @@ import kotlinx.coroutines.delay
  *  with a green dot, the rest are shown below as a fallback. */
 @Composable
 fun PairingScreen(vm: PairingViewModel, onPaired: () -> Unit) {
+    CompanionAssociationEffect(vm.association)
     val results by vm.results.collectAsStateWithLifecycle()
     val pairState by vm.pairState.collectAsStateWithLifecycle()
     val pairedMac by vm.pairedMac.collectAsStateWithLifecycle()
