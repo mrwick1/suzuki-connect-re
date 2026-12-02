@@ -20,7 +20,7 @@ class FuelTankEstimatorTest {
         val fills = listOf(fill(1, 0, 1000, 12.0))
         val e = FuelTankEstimator.estimate(
             fills = fills, currentOdometerKm = 1000, avgKmPerL = null,
-            bikeLiveKmPerL = null, bikeFuelBars = null, capacityL = 12.0, fallbackKmPerL = 45.0,
+            bikeFuelBars = null, capacityL = 12.0, fallbackKmPerL = 45.0,
         )!!
         assertEquals(12.0, e.litresLeft, 0.001)
         assertEquals(1.0, e.percent, 0.001)
@@ -36,7 +36,7 @@ class FuelTankEstimatorTest {
         // Ridden 90 km past the last fill => 2 L used => 10 L left.
         val e = FuelTankEstimator.estimate(
             fills = fills, currentOdometerKm = 1540, avgKmPerL = avg,
-            bikeLiveKmPerL = null, bikeFuelBars = null, capacityL = 12.0, fallbackKmPerL = 45.0,
+            bikeFuelBars = null, capacityL = 12.0, fallbackKmPerL = 45.0,
         )!!
         assertEquals(10.0, e.litresLeft, 0.001)
         assertEquals(450.0, e.rangeKm, 0.001) // 10 * 45
@@ -47,7 +47,7 @@ class FuelTankEstimatorTest {
         val fills = listOf(fill(1, 0, 1000, 12.0))
         val e = FuelTankEstimator.estimate(
             fills = fills, currentOdometerKm = 1000 + 100_000, avgKmPerL = 45.0,
-            bikeLiveKmPerL = null, bikeFuelBars = null, capacityL = 12.0,
+            bikeFuelBars = null, capacityL = 12.0,
         )!!
         assertEquals(0.0, e.litresLeft, 0.001)
         assertEquals(0.0, e.rangeKm, 0.001)
@@ -57,7 +57,7 @@ class FuelTankEstimatorTest {
         val fills = listOf(fill(1, 0, 2000, 12.0))
         val e = FuelTankEstimator.estimate(
             fills = fills, currentOdometerKm = 1500, avgKmPerL = 45.0,
-            bikeLiveKmPerL = null, bikeFuelBars = null, capacityL = 12.0,
+            bikeFuelBars = null, capacityL = 12.0,
         )!!
         assertEquals(12.0, e.litresLeft, 0.001)
     }
@@ -65,7 +65,7 @@ class FuelTankEstimatorTest {
     @Test fun coldStartUsesBarsBootstrap() {
         val e = FuelTankEstimator.estimate(
             fills = emptyList(), currentOdometerKm = null, avgKmPerL = null,
-            bikeLiveKmPerL = null, bikeFuelBars = 3, capacityL = 12.0, fallbackKmPerL = 45.0,
+            bikeFuelBars = 3, capacityL = 12.0, fallbackKmPerL = 45.0,
         )!!
         assertEquals(6.0, e.litresLeft, 0.001) // 3/6 * 12
         assertTrue(e.isRough)
@@ -76,25 +76,16 @@ class FuelTankEstimatorTest {
         assertNull(
             FuelTankEstimator.estimate(
                 fills = emptyList(), currentOdometerKm = null, avgKmPerL = null,
-                bikeLiveKmPerL = null, bikeFuelBars = null, capacityL = 12.0,
+                bikeFuelBars = null, capacityL = 12.0,
             )
         )
-    }
-
-    @Test fun fallbackOrderingPrefersAvgThenBikeLive() {
-        val fills = listOf(fill(1, 0, 1000, 12.0))
-        val e = FuelTankEstimator.estimate(
-            fills = fills, currentOdometerKm = 1000, avgKmPerL = null,
-            bikeLiveKmPerL = 50.0, bikeFuelBars = null, capacityL = 12.0, fallbackKmPerL = 45.0,
-        )!!
-        assertEquals(50.0, e.kmPerLUsed, 0.001) // bike-live used over fallback
     }
 
     @Test fun zeroCapacityIsUnavailable() {
         assertNull(
             FuelTankEstimator.estimate(
                 fills = listOf(fill(1, 0, 1000, 12.0)), currentOdometerKm = 1000, avgKmPerL = 45.0,
-                bikeLiveKmPerL = null, bikeFuelBars = null, capacityL = 0.0,
+                bikeFuelBars = null, capacityL = 0.0,
             )
         )
     }

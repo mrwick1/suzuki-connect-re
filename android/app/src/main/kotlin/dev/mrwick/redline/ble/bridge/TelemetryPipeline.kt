@@ -2,6 +2,7 @@ package dev.mrwick.redline.ble.bridge
 
 import dev.mrwick.redline.app.AppEvent
 import dev.mrwick.redline.app.AppEvents
+import dev.mrwick.redline.analytics.RangeTracker
 import dev.mrwick.redline.app.AppGraph
 import dev.mrwick.redline.ble.BleClient
 import dev.mrwick.redline.ble.FrameEvent
@@ -71,12 +72,13 @@ class TelemetryPipeline(
     }
 
     /**
-     * Persist a last-telemetry snapshot (odo / bars / km-L) so the Home fuel
+     * Persist a last-telemetry snapshot (odo / bars) so the Home fuel
      * estimate works while the bike is disconnected. Throttled to odometer
      * changes - the odo advances ~once/km, so this writes a few times/min at
      * most, not at the 1 Hz telemetry cadence.
      */
     fun startPersistence(scope: CoroutineScope) {
+        RangeTracker.start(scope, settings)
         scope.launch {
             var lastPersistedOdo = -1
             TelemetryRepository.latest.collect { frame ->
@@ -86,7 +88,6 @@ class TelemetryPipeline(
                     settings.setLastTelemetry(
                         odometerKm = frame.odometerKm,
                         fuelBars = frame.fuelBars,
-                        kmPerL = null,
                     )
                 }
             }
