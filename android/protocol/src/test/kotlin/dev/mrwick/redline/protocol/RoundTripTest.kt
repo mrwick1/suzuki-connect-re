@@ -166,7 +166,7 @@ class RoundTripTest {
             tripAKm = 123.4,
             tripBKm = 56.7,
             fuelBars = 4,
-            fuelEconKml = 50.5,
+            rawByte25 = 101,
         )
         val out = f.encode()
         assertTrue(isWellFormed(out))
@@ -183,15 +183,15 @@ class RoundTripTest {
             tripAKm = 0.0,
             tripBKm = 0.0,
             fuelBars = null,
-            fuelEconKml = null,
+            rawByte25 = 255,
         )
         val out = f.encode()
         assertTrue(isWellFormed(out))
         val d = TelemetryFrame.decode(out)
         assertEquals(0, d.speedKmh)
         assertEquals(1, d.odometerKm)
-        // fuelEconKmlV2 should be null because bytes 25-27 are 0xFF.
-        assertEquals(null, d.fuelEconKmlV2)
+        // byte 25 = 0xFF is "no data".
+        assertEquals(null, d.engineTempC)
     }
 
     // ----- Dispatcher errors -----

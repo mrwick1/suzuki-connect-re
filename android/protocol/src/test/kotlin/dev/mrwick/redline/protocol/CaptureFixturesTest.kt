@@ -18,6 +18,9 @@ class CaptureFixturesTest {
         assertEquals(5880.9, f.tripAKm, 0.0)
         assertEquals(686.4, f.tripBKm, 0.0)
         assertEquals(0x41, f.rawTail[2].toInt() and 0xFF)
+        assertEquals(0x41, f.rawByte25)
+        assertEquals(0x41, f.engineTempC)
+        assertArrayEquals(b, f.encode())
         assertArrayEquals(b.copyOfRange(23, 28), f.rawTail)
     }
 
