@@ -8,7 +8,7 @@ import java.time.LocalTime
  *   - eta field      = current local time, formatted "HHMMAM"/"HHMMPM"
  *   - distTotal      = temp in °C (zero-padded int, max 4 digits)
  *   - distNext       = weather code, right-aligned in 4 chars (e.g. "0002")
- *   - maneuver       = [ManeuverMap.DEFAULT_CLUSTER_BYTE] (no real maneuver)
+ *   - maneuver       = [ManeuverMap.NO_MANEUVER_BYTE] (no real maneuver)
  *   - distNextUnit   = " " (space — no unit label for weather)
  *   - distTotalUnit  = "C"
  *

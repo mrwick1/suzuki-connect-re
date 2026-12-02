@@ -12,7 +12,7 @@ object ManeuverMap {
      * downstream consumers ([IdleClockGenerator], [WelcomeFrame]) that don't
      * have a Mappls ID and just need a renderable cluster byte.
      */
-    const val DEFAULT_CLUSTER_BYTE = 8
+    const val DEFAULT_CLUSTER_BYTE = 8 // = ClusterIcon.STRAIGHT.byte (docs/oem-behavior.md §3.4)
 
     /**
      * Cluster byte for "no real maneuver" — `0x2e` ('.'). The OEM app forces this
@@ -25,6 +25,8 @@ object ManeuverMap {
      * HYPOTHESIS (to verify on-bike via ManeuverSweep): renders blank, not a
      * literal "." glyph.
      */
+    // Source: docs/oem-behavior.md §3.2 (byte-46 swap, NOTES-ONLY (code, wire)); the doc §3.4
+    // also lists byte 46 as the default-branch output for Mappls ID 58.
     const val NO_MANEUVER_BYTE = 46
 
     // -----------------------------------------------------------------------
@@ -199,61 +201,138 @@ object ManeuverMap {
         // — some bikes match one but not the other.
         val isBurgmanLike = (vehicleModel != null && vehicleModel in BURGMAN_LIKE_MODELS) ||
             (btid != null && btid.contains("SBS51"))
-        return when (mapplsId) {
-            0 -> 1
-            1 -> 2
-            2 -> 3
-            3 -> 4
-            4 -> 5
-            5 -> 6
-            6 -> 7
-            7 -> 8
-            8, 9, 10 -> 9
-            11 -> 11
-            12 -> 12
-            13 -> 13
-            14 -> 14
-            15 -> 31
-            16 -> 32
-            17 -> 29
-            18 -> 30
-            19 -> 27
-            20 -> 28
-            21 -> 33
-            22 -> 34
-            23 -> 35
-            24 -> 36
-            25 -> 37
-            26, 27, 28 -> 31
-            30, 31 -> 32
-            41 -> 39
-            50 -> 40
-            51 -> 41
-            52 -> 42
-            53 -> 15
-            54 -> 16
-            55 -> 17
-            56 -> 18
-            57 -> 19
-            58 -> if (isBurgmanLike) 44 else 46
-            59 -> 47
-            60 -> 48
-            61 -> 49
-            62 -> 50
-            63 -> 51
-            64 -> 52
-            65 -> 20
-            66 -> 21
-            67 -> 22
-            68 -> 23
-            69 -> 24
-            70 -> 25
-            71 -> 26
-            72 -> 45
-            73 -> 38
-            74 -> if (isBurgmanLike) 38 else 44
-            75 -> 10
-            else -> null
+        val icon = when (mapplsId) {
+            58 -> if (isBurgmanLike) ClusterIcon.EXIT_VARIANT_44 else ClusterIcon.ROUNDABOUT_VARIANT_46
+            74 -> if (isBurgmanLike) ClusterIcon.MOTORWAY_EXIT_LEFT else ClusterIcon.EXIT_VARIANT_44
+            else -> MAPPLS_ID_TO_ICON[mapplsId]
         }
+        return icon?.byte
     }
+
+    /**
+     * Mappls ID -> icon, default branch. docs/oem-behavior.md §3.4 (NOTES-ONLY
+     * (code): `A0.C` if-chain). IDs 58 and 74 depend on the model and are handled
+     * in [mapplsIdToClusterByte]. IDs with no entry leave the last glyph unchanged.
+     */
+    private val MAPPLS_ID_TO_ICON: Map<Int, ClusterIcon> = mapOf(
+        0 to ClusterIcon.TURN_LEFT,
+        1 to ClusterIcon.SLIGHT_LEFT,
+        2 to ClusterIcon.SHARP_LEFT,
+        3 to ClusterIcon.TURN_RIGHT,
+        4 to ClusterIcon.SLIGHT_RIGHT,
+        5 to ClusterIcon.SHARP_RIGHT,
+        6 to ClusterIcon.U_TURN_LEFT,
+        7 to ClusterIcon.STRAIGHT,
+        8 to ClusterIcon.POSITION_DOT,
+        9 to ClusterIcon.POSITION_DOT,
+        10 to ClusterIcon.POSITION_DOT,
+        11 to ClusterIcon.KEEP_LEFT,
+        12 to ClusterIcon.KEEP_RIGHT,
+        13 to ClusterIcon.T_JUNCTION_LEFT,
+        14 to ClusterIcon.T_JUNCTION_RIGHT,
+        15 to ClusterIcon.FORK_LEFT,
+        16 to ClusterIcon.FORK_RIGHT,
+        17 to ClusterIcon.EXIT_LEFT,
+        18 to ClusterIcon.EXIT_RIGHT,
+        19 to ClusterIcon.MERGE_LEFT,
+        20 to ClusterIcon.MERGE_RIGHT,
+        21 to ClusterIcon.STRAIGHT_CROSSBAR,
+        22 to ClusterIcon.U_TURN_WIDE_LEFT,
+        23 to ClusterIcon.SLIGHT_LEFT_RAMP,
+        24 to ClusterIcon.U_TURN_WIDE_RIGHT,
+        25 to ClusterIcon.SLIGHT_RIGHT_RAMP,
+        26 to ClusterIcon.FORK_LEFT,
+        27 to ClusterIcon.FORK_LEFT,
+        28 to ClusterIcon.FORK_LEFT,
+        30 to ClusterIcon.FORK_RIGHT,
+        31 to ClusterIcon.FORK_RIGHT,
+        41 to ClusterIcon.U_TURN_RIGHT,
+        50 to ClusterIcon.DEPART_N,
+        51 to ClusterIcon.DEPART_NE,
+        52 to ClusterIcon.DEPART_E,
+        53 to ClusterIcon.DEPART_SE,
+        54 to ClusterIcon.DEPART_S,
+        55 to ClusterIcon.DEPART_SW,
+        56 to ClusterIcon.DEPART_W,
+        57 to ClusterIcon.DEPART_NW,
+        59 to ClusterIcon.ROUNDABOUT_VARIANT_47,
+        60 to ClusterIcon.ROUNDABOUT_VARIANT_48,
+        61 to ClusterIcon.ROUNDABOUT_VARIANT_49,
+        62 to ClusterIcon.ROUNDABOUT_VARIANT_50,
+        63 to ClusterIcon.ROUNDABOUT_VARIANT_51,
+        64 to ClusterIcon.ROUNDABOUT_VARIANT_52,
+        65 to ClusterIcon.ROUNDABOUT_VARIANT_20,
+        66 to ClusterIcon.ROUNDABOUT_VARIANT_21,
+        67 to ClusterIcon.ROUNDABOUT_VARIANT_22,
+        68 to ClusterIcon.ROUNDABOUT_VARIANT_23,
+        69 to ClusterIcon.ROUNDABOUT_VARIANT_24,
+        70 to ClusterIcon.ROUNDABOUT_VARIANT_25,
+        71 to ClusterIcon.ROUNDABOUT_VARIANT_26,
+        72 to ClusterIcon.ROUNDABOUT_GENERIC,
+        73 to ClusterIcon.MOTORWAY_EXIT_LEFT,
+        75 to ClusterIcon.MOTORWAY_EXIT_RIGHT,
+    )
+}
+
+/**
+ * Cluster maneuver byte (a531 byte 2) keyed by meaning. Byte values:
+ * docs/oem-behavior.md §3.4 (NOTES-ONLY (code): `A0.C`). Names are our reading
+ * of the phone-side icons, not OEM labels, and glyphs are not verified on the
+ * bike (§3.3). Roundabout rows carry no rotation label in the doc, so they are
+ * named by byte.
+ */
+enum class ClusterIcon(val byte: Int) {
+    TURN_LEFT(1),
+    SLIGHT_LEFT(2),
+    SHARP_LEFT(3),
+    TURN_RIGHT(4),
+    SLIGHT_RIGHT(5),
+    SHARP_RIGHT(6),
+    U_TURN_LEFT(7),
+    STRAIGHT(8),
+    POSITION_DOT(9),
+    MOTORWAY_EXIT_RIGHT(10),
+    KEEP_LEFT(11),
+    KEEP_RIGHT(12),
+    T_JUNCTION_LEFT(13),
+    T_JUNCTION_RIGHT(14),
+    DEPART_SE(15),
+    DEPART_S(16),
+    DEPART_SW(17),
+    DEPART_W(18),
+    DEPART_NW(19),
+    ROUNDABOUT_VARIANT_20(20),
+    ROUNDABOUT_VARIANT_21(21),
+    ROUNDABOUT_VARIANT_22(22),
+    ROUNDABOUT_VARIANT_23(23),
+    ROUNDABOUT_VARIANT_24(24),
+    ROUNDABOUT_VARIANT_25(25),
+    ROUNDABOUT_VARIANT_26(26),
+    MERGE_LEFT(27),
+    MERGE_RIGHT(28),
+    EXIT_LEFT(29),
+    EXIT_RIGHT(30),
+    FORK_LEFT(31),
+    FORK_RIGHT(32),
+    STRAIGHT_CROSSBAR(33),
+    U_TURN_WIDE_LEFT(34),
+    SLIGHT_LEFT_RAMP(35),
+    U_TURN_WIDE_RIGHT(36),
+    SLIGHT_RIGHT_RAMP(37),
+    MOTORWAY_EXIT_LEFT(38),
+    U_TURN_RIGHT(39),
+    DEPART_N(40),
+    DEPART_NE(41),
+    DEPART_E(42),
+    /** Byte 44 has two sources: Mappls 74 (default) and Mappls 58 (Burgman-like), §3.4. */
+    EXIT_VARIANT_44(44),
+    ROUNDABOUT_GENERIC(45),
+    ROUNDABOUT_VARIANT_46(46),
+    ROUNDABOUT_VARIANT_47(47),
+    ROUNDABOUT_VARIANT_48(48),
+    ROUNDABOUT_VARIANT_49(49),
+    ROUNDABOUT_VARIANT_50(50),
+    ROUNDABOUT_VARIANT_51(51),
+    ROUNDABOUT_VARIANT_52(52),
+    ;
 }

@@ -2,6 +2,23 @@ package dev.mrwick.redline.protocol
 
 
 /**
+ * a531 status digit (byte 23). Meanings: docs/oem-behavior.md §3.2
+ * (NOTES-ONLY (code, wire); `'3'` never seen on the wire).
+ */
+object NavStatus {
+    const val NO_SIGNAL = "0"
+    const val NORMAL = "1"
+    const val RECALCULATING = "2"
+    const val VIA_POINT_REACHED = "3"
+    const val GPS_OFF = "4"
+    const val DESTINATION_REACHED = "5"
+    const val NO_DATA_NETWORK = "6"
+
+    /** The OEM forces byte 2 to 0x2E for these (§3.2 "byte-46 swap"). */
+    val DEGRADED = setOf(NO_SIGNAL, RECALCULATING, GPS_OFF, NO_DATA_NETWORK)
+}
+
+/**
  * a531 — phone -> bike, navigation update.
  *
  * Drives the cluster's turn-by-turn display. When [status] is in
@@ -19,7 +36,9 @@ package dev.mrwick.redline.protocol
  *   bytes 18-21 dist_total  (4 ASCII chars)
  *   byte 22     dist_total_unit ('K' or 'M')
  *   byte 23     status      ('0'..'6')
- *   byte 24     continue_flag ('0' = BLE-graceful-disconnect hint)
+ *   byte 24     continue_flag ('1' normal; '0' = short hint before a BLE drop, NOT
+ *               "end navigation" — docs/oem-behavior.md §3.6 and §13 item 2,
+ *               NOTES-ONLY (wire))
  *   bytes 25-27 0xFF padding
  */
 data class NavFrame(
