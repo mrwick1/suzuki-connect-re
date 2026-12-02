@@ -81,7 +81,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Estimated tank state (litres left, %, range) from the fuel-fill ledger +
      * current odometer. Uses the measured fill-to-fill avg km/L, falling back to
-     * the bike's live economy then a fixed default. The current odometer is taken
+     * a fixed default. The current odometer is taken
      * from live telemetry, else the persisted last-telemetry snapshot, else the
      * last-known odometer from ride history — so the estimate shows immediately
      * after a fill even when the bike has never connected this session. Null when
@@ -100,7 +100,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 fills = fills,
                 currentOdometerKm = latest?.odometerKm ?: lastTelem?.odometerKm ?: rideOdo,
                 avgKmPerL = MileageAnalytics.averageKmPerL(fills),
-                bikeLiveKmPerL = latest?.fuelEconKmlV2 ?: lastTelem?.kmPerL,
+                bikeLiveKmPerL = null,
                 bikeFuelBars = latest?.fuelBars ?: lastTelem?.fuelBars,
                 capacityL = capacity,
             )

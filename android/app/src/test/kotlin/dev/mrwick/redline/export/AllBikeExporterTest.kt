@@ -33,7 +33,7 @@ class AllBikeExporterTest {
         RideSampleEntity(
             id = 0, rideId = rid, tMillis = t, speedKmh = speed,
             odometerKm = odo, tripAKm = 1.0, tripBKm = 2.0,
-            fuelBars = 5, fuelEconKml = 45.0,
+            fuelBars = 5, rawByte25 = 90, engineTempC = 90,
         )
 
     private fun fixture(): String {
@@ -99,8 +99,17 @@ class AllBikeExporterTest {
         ).forEach { assertTrue("missing section: $it", out.contains(it)) }
     }
 
-    @Test fun `data quality notes warn about BLE econ over-read`() {
-        assertTrue(fixture().contains("over-read", ignoreCase = true))
+    @Test fun `data quality notes mark engine temp unit unverified and mileage fuel-log only`() {
+        val out = fixture()
+        assertTrue(out.contains("Engine temp is byte 25", ignoreCase = true))
+        assertTrue(out.contains("unverified", ignoreCase = true))
+        assertTrue(out.contains("Mileage comes only from the fuel log"))
+        assertFalse(out.contains("over-read", ignoreCase = true))
+        assertFalse(out.contains("best econ", ignoreCase = true))
+    }
+
+    @Test fun `performance section reports engine temp range`() {
+        assertTrue(fixture().contains("Engine temp: 90-90 (unverified unit, hypothesis: °C)"))
     }
 
     @Test fun `per-ride table counts top-level rides only (no children double-count)`() {

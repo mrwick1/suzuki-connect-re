@@ -34,7 +34,7 @@ class TelemetryRepositoryHistoryTest {
         tripAKm = 0.0,
         tripBKm = 0.0,
         fuelBars = null,
-        fuelEconKml = null,
+        rawByte25 = 255,
     )
 
     @Before

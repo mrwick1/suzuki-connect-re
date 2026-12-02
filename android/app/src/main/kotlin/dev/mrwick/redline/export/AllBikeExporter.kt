@@ -42,7 +42,7 @@ object AllBikeExporter {
     private const val PREAMBLE =
         "Analyse my motorcycle's health, performance, fuel economy and running " +
             "cost from the complete data below. Data-quality notes are stated " +
-            "inline — respect them (the BLE econ field is unreliable)."
+            "inline — respect them (the engine temp unit is unverified)."
 
     fun build(
         rides: List<RideEntity>,
@@ -86,8 +86,8 @@ object AllBikeExporter {
 
             // ---- DATA QUALITY ----
             appendLine("=== DATA QUALITY NOTES ===")
-            appendLine("- BLE cluster econ (fuelEconKml) OVER-READS ~30% on this bike; do NOT treat it as real mileage.")
-            appendLine("- Only fill-measured km/L is trustworthy. Fuel fills logged: ${fills.size} (=> ${max(0, fills.size - 1)} measured interval(s)).")
+            appendLine("- Engine temp is byte 25 of the bike's telemetry frame. Its unit is unverified (hypothesis: °C).")
+            appendLine("- Mileage comes only from the fuel log. Fuel fills logged: ${fills.size} (=> ${max(0, fills.size - 1)} measured interval(s)).")
             appendLine("- GPS coverage: $gpsRideCount of ${dataRides.size} recorded ride(s) have a track.")
             appendLine("- Service log entries: ${services.size}${if (services.isEmpty()) " (maintenance below is projection-only)" else ""}.")
             val first = topLevel.minByOrNull { it.startedAtMillis }?.startedAtMillis
@@ -175,8 +175,10 @@ object AllBikeExporter {
             appendLine("=== PERFORMANCE ===")
             val lifetime = RideAnalytics.totalsFor(topLevel, days = 36_500L, now = now)
             appendLine("Totals  : ${lifetime.km} km, ${"%.1f".format(lifetime.hours)} h, ${lifetime.rides} rides")
-            val pb = RideAnalytics.personalBests(topLevel, allSamples)
-            appendLine("Bests   : longest ${pb.longestRideKm ?: "-"} km, top speed ${pb.topSpeedKmh ?: "-"} km/h, best econ ${pb.bestFuelEconKml?.let { "%.1f".format(it) } ?: "-"} km/L, most rides/day ${pb.mostRidesInDay ?: "-"}")
+            val pb = RideAnalytics.personalBests(topLevel)
+            appendLine("Bests   : longest ${pb.longestRideKm ?: "-"} km, top speed ${pb.topSpeedKmh ?: "-"} km/h, most rides/day ${pb.mostRidesInDay ?: "-"}")
+            val temp = RideAnalytics.engineTempRange(allSamples)
+            appendLine("Engine temp: ${temp?.let { "${it.first}-${it.second}" } ?: "-"} (unverified unit, hypothesis: °C)")
             val (mov, idle) = RideAnalytics.movingIdleMinutes(allSamples)
             appendLine("Time    : $mov min moving, $idle min idle (engine on, stopped)")
             val hist = RideAnalytics.speedHistogram(allSamples)

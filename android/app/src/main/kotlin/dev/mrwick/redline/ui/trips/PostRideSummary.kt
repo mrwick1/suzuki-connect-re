@@ -155,7 +155,6 @@ private fun PostRideSummaryContent(
     val fuelBurntL = RideAnalytics.fuelBurnt(
         distanceKm = distanceForBurn,
         fillKmPerL = fillKmPerL,
-        bikeKmPerL = RideAnalytics.avgBikeEcon(samples),
     )?.litres
 
     Box(
