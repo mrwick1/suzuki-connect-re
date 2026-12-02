@@ -3,6 +3,7 @@ package dev.mrwick.redline.analytics
 import dev.mrwick.redline.data.Settings
 import dev.mrwick.redline.telemetry.TelemetryRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +20,7 @@ object RangeTracker {
     val estimate: StateFlow<RangeModel.Estimate?> = _estimate.asStateFlow()
 
     private var model: RangeModel? = null
-    private var started = false
+    private var job: Job? = null
     private var kmPerL: Double? = null
     private var capacityL: Double? = null
 
@@ -36,9 +37,9 @@ object RangeTracker {
 
     @Synchronized
     fun start(scope: CoroutineScope, settings: Settings, clock: () -> Long = System::currentTimeMillis) {
-        if (started) return
-        started = true
-        scope.launch {
+        // The service scope dies with the service; a restart in the same process must collect again.
+        if (job?.isActive == true) return
+        job = scope.launch {
             val m = RangeModel(clock, settings.rangeSegments.first())
             synchronized(this@RangeTracker) {
                 m.setFuelLog(kmPerL, capacityL)
