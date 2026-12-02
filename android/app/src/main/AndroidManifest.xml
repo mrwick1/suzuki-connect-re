@@ -52,6 +52,11 @@
          background (heads-up otherwise), so the rider can cancel in time. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
+    <!-- Ignition-on wake: OS presence callbacks for the associated dash, and the
+         battery-optimization exemption prompt in settings. -->
+    <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- BLE hardware required -->
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 
@@ -82,6 +87,16 @@
             android:name=".ble.BikeBridgeService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- OS presence callbacks (appeared / disappeared) for the associated dash. API 31+ only binds it. -->
+        <service
+            android:name=".ble.BikePresenceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
 
         <!-- Full-screen "Are you OK?" prompt shown on suspected crash. Launched from the
              service with FLAG_ACTIVITY_NEW_TASK; not exported. -->

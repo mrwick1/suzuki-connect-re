@@ -33,6 +33,10 @@ class Settings(context: Context) {
     val bikeMac: Flow<String?> =
         ds.data.map { decodeNullableString(it[Keys.BIKE_MAC]) }
 
+    /** CompanionDeviceManager association id of the paired dash, or null (none, or API below 33). */
+    val companionAssociationId: Flow<Int?> =
+        ds.data.map { it[Keys.COMPANION_ASSOCIATION_ID] }
+
     /** Rider display name; defaults to "Rider". */
     val riderName: Flow<String> =
         ds.data.map { it[Keys.RIDER_NAME] ?: DEFAULT_RIDER_NAME }
@@ -199,6 +203,11 @@ class Settings(context: Context) {
     /** Set the paired bike MAC; pass null to clear. */
     suspend fun setBikeMac(mac: String?) {
         ds.edit { it[Keys.BIKE_MAC] = encodeNullableString(mac) }
+    }
+
+    /** Store the CompanionDeviceManager association id; pass null to clear. */
+    suspend fun setCompanionAssociationId(id: Int?) {
+        ds.edit { if (id == null) it.remove(Keys.COMPANION_ASSOCIATION_ID) else it[Keys.COMPANION_ASSOCIATION_ID] = id }
     }
 
     /** Set the rider display name. */
@@ -389,6 +398,7 @@ class Settings(context: Context) {
     /** Internal preference keys. */
     private object Keys {
         val BIKE_MAC = stringPreferencesKey("bike_mac")
+        val COMPANION_ASSOCIATION_ID = intPreferencesKey("companion_association_id")
         val RIDER_NAME = stringPreferencesKey("rider_name")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
