@@ -1,6 +1,8 @@
 package dev.mrwick.redline.ui.lock
 
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedVisibility
@@ -23,6 +25,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,11 +36,6 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.mrwick.redline.ui.theme.GixxerTokens
-
-// ASSUMED: MainActivity must extend FragmentActivity (or AppCompatActivity) for BiometricPrompt
-// to attach. Current MainActivity extends ComponentActivity, which will cause promptBiometric()
-// below to fail-open silently (the `as? FragmentActivity` cast returns null). Another agent
-// owns MainActivity; flag this to the orchestrator so the base class can be changed.
 
 /**
  * Wraps content behind the app lock gate.
@@ -56,6 +56,7 @@ fun AppLockGate(vm: AppLockViewModel, content: @Composable () -> Unit) {
     val unlocked by vm.unlocked.collectAsStateWithLifecycle()
     val isReady by vm.isReady.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
+    var needsScreenLock by remember { mutableStateOf(false) }
 
     when {
         // DataStore hasn't emitted yet — show brand placeholder to avoid content flash.
@@ -74,7 +75,15 @@ fun AppLockGate(vm: AppLockViewModel, content: @Composable () -> Unit) {
 
         // Locked — show unlock screen.
         else -> {
-            AppLockScreen(onUnlock = { promptBiometric(ctx, onSuccess = { vm.markUnlocked() }) })
+            AppLockScreen(
+                needsScreenLock = needsScreenLock,
+                onUnlock = {
+                    needsScreenLock = !promptBiometric(ctx, onSuccess = { vm.markUnlocked() })
+                },
+                onOpenSecuritySettings = {
+                    ctx.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                },
+            )
         }
     }
 }
@@ -104,7 +113,11 @@ private fun BrandPlaceholder() {
 }
 
 @Composable
-private fun AppLockScreen(onUnlock: () -> Unit) {
+private fun AppLockScreen(
+    needsScreenLock: Boolean,
+    onUnlock: () -> Unit,
+    onOpenSecuritySettings: () -> Unit,
+) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(72.dp))
@@ -112,12 +125,26 @@ private fun AppLockScreen(onUnlock: () -> Unit) {
             Text("REDLINE is locked", style = MaterialTheme.typography.titleLarge)
             Spacer(modifier = Modifier.height(24.dp))
             Button(onClick = onUnlock) { Text("Unlock") }
+            if (needsScreenLock) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text("Set a screen lock to use app lock", style = MaterialTheme.typography.bodyMedium)
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(onClick = onOpenSecuritySettings) { Text("Open security settings") }
+            }
         }
     }
 }
 
-private fun promptBiometric(context: Context, onSuccess: () -> Unit) {
-    val activity = context as? FragmentActivity ?: return
+/**
+ * Shows the prompt. Returns false when it cannot run (no secure screen lock, or the context is
+ * not a [FragmentActivity]); the app then stays locked. Weak biometric or device credential is
+ * one combination the biometric 1.1.0 library supports on every API level (verified in
+ * `AuthenticatorUtils.isSupportedCombination`), so API 29 needs no special path.
+ * No negative button: the builder throws when one is set together with device credential.
+ */
+private fun promptBiometric(context: Context, onSuccess: () -> Unit): Boolean {
+    val activity = context as? FragmentActivity ?: return false
+    if (!canPrompt(BiometricManager.from(context).canAuthenticate(LOCK_AUTHENTICATORS))) return false
     val executor = ContextCompat.getMainExecutor(context)
     val prompt = BiometricPrompt(activity, executor, object : BiometricPrompt.AuthenticationCallback() {
         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -127,14 +154,8 @@ private fun promptBiometric(context: Context, onSuccess: () -> Unit) {
     val info = BiometricPrompt.PromptInfo.Builder()
         .setTitle("Unlock REDLINE")
         .setSubtitle("Authenticate to continue")
-        .setNegativeButtonText("Cancel")
+        .setAllowedAuthenticators(LOCK_AUTHENTICATORS)
         .build()
-    val canAuth = BiometricManager.from(context)
-        .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
-    if (canAuth == BiometricManager.BIOMETRIC_SUCCESS) {
-        prompt.authenticate(info)
-    } else {
-        // ASSUMED: if no biometric enrolled, treat as unlocked (fail-open) so app isn't bricked.
-        onSuccess()
-    }
+    prompt.authenticate(info)
+    return true
 }

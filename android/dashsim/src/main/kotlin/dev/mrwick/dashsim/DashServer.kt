@@ -105,8 +105,12 @@ class DashServer(private val context: Context, private val scope: CoroutineScope
         }
     }
 
+    // The phone's Bluetooth name before start() replaced it. Restored in stop().
+    private var savedAdapterName: String? = null
+
     fun start() {
-        // The advertised local name comes from the adapter name.
+        // The advertised local name comes from the adapter name. Keep the phone's own name for stop().
+        if (savedAdapterName == null) savedAdapterName = adapter.name
         adapter.name = BLE_NAME
         val server = manager.openGattServer(context, callback)
         val notify = BluetoothGattCharacteristic(
@@ -137,6 +141,8 @@ class DashServer(private val context: Context, private val scope: CoroutineScope
         stopAdvertising()
         gatt?.close()
         gatt = null
+        savedAdapterName?.let { adapter.name = it }
+        savedAdapterName = null
         synchronized(lock) { connected.clear(); subscribers.clear() }
         DashSimState.ui.value = UiState()
     }

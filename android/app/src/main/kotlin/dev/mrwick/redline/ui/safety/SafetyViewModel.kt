@@ -34,8 +34,8 @@ class SafetyViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Fire a test SOS using the currently-saved emergency contact and the most recent
-     * last-known location. Returns silently if no contact is set; [SosController] posts
-     * a notification with the result.
+     * last-known location. [SosController] posts a notification with the result,
+     * including a failure when no contact is set.
      */
     fun sendTestSos() {
         viewModelScope.launch {
