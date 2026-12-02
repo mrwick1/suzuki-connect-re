@@ -3,6 +3,9 @@ package dev.mrwick.redline
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import androidx.activity.viewModels
+import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -39,6 +42,7 @@ import dev.mrwick.redline.ui.inspector.InspectorViewModel
 import dev.mrwick.redline.ui.KeepScreenOnEffect
 import dev.mrwick.redline.ui.lock.AppLockGate
 import dev.mrwick.redline.ui.lock.AppLockViewModel
+import dev.mrwick.redline.ui.lock.LockPolicy
 import dev.mrwick.redline.ui.maintenance.ServiceHistoryScreen
 import dev.mrwick.redline.ui.maintenance.ServiceHistoryViewModel
 import dev.mrwick.redline.ui.mileage.MileageScreen
@@ -76,6 +80,21 @@ import kotlinx.coroutines.launch
  */
 class MainActivity : AppCompatActivity() {
 
+    private val lockPolicy = LockPolicy { SystemClock.elapsedRealtime() }
+    private val lockVm: AppLockViewModel by viewModels {
+        ViewModelProvider.AndroidViewModelFactory(application)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (lockPolicy.onForeground()) lockVm.reset()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) lockPolicy.onBackground()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // PERF / correctness: declare edge-to-edge BEFORE super.onCreate so the
         // system handles status + navigation bar layout instead of the app
@@ -94,7 +113,6 @@ class MainActivity : AppCompatActivity() {
         setContent {
             GixxerTheme {
                 OnboardingGate {
-                    val lockVm: AppLockViewModel = viewModel(factory = androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory(application))
                     AppLockGate(lockVm) {
                         AppShell()
                         // Drives FLAG_KEEP_SCREEN_ON on this activity's window based on
