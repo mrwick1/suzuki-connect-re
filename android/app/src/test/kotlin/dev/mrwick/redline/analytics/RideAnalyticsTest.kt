@@ -241,6 +241,23 @@ class RideAnalyticsTest {
         assertEquals(2, pb.mostRidesInDay)
     }
 
+    private fun rideAtIst(id: Long, h: Int, m: Int, day: Int = 10): RideEntity {
+        val ist = ZoneId.of("Asia/Kolkata")
+        val at = java.time.LocalDateTime.of(2025, 6, day, h, m).atZone(ist).toInstant().toEpochMilli()
+        return ride(id, 0, 10, 100, 5).copy(startedAtMillis = at, endedAtMillis = at + 600_000)
+    }
+
+    @Test fun mostRidesInDayUsesLocalZone() {
+        val ist = ZoneId.of("Asia/Kolkata")
+        // 23:30 IST day 10 and 00:30 IST day 11 are different local days
+        // (both fall on the same UTC day, 18:00Z / 19:00Z of day 10).
+        val split = listOf(rideAtIst(1, 23, 30), rideAtIst(2, 0, 30, day = 11))
+        assertEquals(1, RideAnalytics.personalBests(split, emptyList(), zone = ist).mostRidesInDay)
+        // 01:00 and 04:00 IST are the same local day (but different UTC days).
+        val same = listOf(rideAtIst(3, 1, 0), rideAtIst(4, 4, 0))
+        assertEquals(2, RideAnalytics.personalBests(same, emptyList(), zone = ist).mostRidesInDay)
+    }
+
     @Test fun personalBestsHandlesAllNullFuelEcon() {
         val rides = listOf(ride(1, startedDaysAgo = 0, durationMinutes = 30, startOdo = 100, distanceKm = 20))
         val samples = listOf(sample(1, 50, fuelEcon = null))
