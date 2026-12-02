@@ -39,7 +39,7 @@ private val JSON: Json = Json { ignoreUnknownKeys = true; isLenient = true }
  *
  * @param client OkHttp client to use; defaults to a fresh client with 5-second connect/read timeouts.
  */
-class WeatherProvider(
+open class WeatherProvider(
     private val client: OkHttpClient = defaultClient(),
     // ASSUMED: making the base URL injectable keeps the class trivially testable against MockWebServer
     // or any local fixture server without leaking HTTP concerns into the public API.
@@ -50,7 +50,7 @@ class WeatherProvider(
      * Fetch current weather for the given coordinates.
      * Returns null on network error or unparseable response.
      */
-    suspend fun fetchCurrent(latitude: Double, longitude: Double): WeatherSnapshot? =
+    open suspend fun fetchCurrent(latitude: Double, longitude: Double): WeatherSnapshot? =
         withContext(Dispatchers.IO) {
             val url = baseUrl.toHttpUrl().newBuilder()
                 .addQueryParameter("latitude", latitude.toString())

@@ -8,14 +8,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/** Waits after the 1st, 2nd, 3rd and 4th consecutive failed fetch. After that, [refreshIntervalMs] applies. */
+private val RETRY_BACKOFF_MS = listOf(1L, 2L, 5L, 10L).map { it * 60_000L }
+
+/** Snapshots older than this count as "no weather" in [WeatherCache.currentEncoded]. */
+private const val MAX_SNAPSHOT_AGE_MS = 2 * 60 * 60 * 1000L
+
 /**
  * Background poller that keeps the latest WeatherSnapshot in memory.
- * Refreshes every [refreshIntervalMs]. Survives transient network errors.
+ * Refreshes every [refreshIntervalMs]. A failed fetch retries on [RETRY_BACKOFF_MS] first.
  */
 class WeatherCache(
     private val provider: WeatherProvider,
     private val latLngProvider: suspend () -> Pair<Double, Double>?,
     private val refreshIntervalMs: Long = 30 * 60 * 1000L,
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     private val _snapshot = MutableStateFlow<WeatherSnapshot?>(null)
     val snapshot: StateFlow<WeatherSnapshot?> = _snapshot.asStateFlow()
@@ -31,13 +38,23 @@ class WeatherCache(
         lastScope = scope
         paused = false
         job = scope.launch {
+            var failures = 0
             while (true) {
                 val coords = latLngProvider()
-                if (coords != null) {
+                val waitMs = if (coords == null) {
+                    refreshIntervalMs
+                } else {
                     val s = provider.fetchCurrent(coords.first, coords.second)
-                    if (s != null) _snapshot.value = s
+                    if (s != null) {
+                        _snapshot.value = s
+                        failures = 0
+                        refreshIntervalMs
+                    } else {
+                        failures++
+                        RETRY_BACKOFF_MS.getOrElse(failures - 1) { refreshIntervalMs }
+                    }
                 }
-                delay(refreshIntervalMs)
+                delay(waitMs)
             }
         }
     }
@@ -76,9 +93,10 @@ class WeatherCache(
         start(scope)
     }
 
-    /** Convenience: (suzukiCode, tempByte) tuple for a533 building. */
+    /** Convenience: (suzukiCode, tempByte) tuple for a533 building. Stale or missing data gives the no-data value. */
     fun currentEncoded(): Pair<Int, Int> {
-        val s = _snapshot.value ?: return SUZUKI_DEFAULT_WEATHER to 0
+        val s = _snapshot.value
+        if (s == null || nowMs() - s.fetchedAt > MAX_SNAPSHOT_AGE_MS) return SUZUKI_DEFAULT_WEATHER to 0
         return s.suzukiCode to celsiusToTempByte(s.tempCelsius)
     }
 }
