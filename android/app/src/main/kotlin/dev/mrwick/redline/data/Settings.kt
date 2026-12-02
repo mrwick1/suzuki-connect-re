@@ -173,14 +173,13 @@ class Settings(context: Context) {
     val refuelPromptSnoozedAtFillOdo: Flow<Int?> =
         ds.data.map { decodeNullableInt(it[Keys.REFUEL_PROMPT_SNOOZE_ODO]) }
 
-    /** Last persisted telemetry snapshot (odo/bars/km-L); null until first frame. */
+    /** Last persisted telemetry snapshot (odo/bars); null until first frame. */
     val lastTelemetry: Flow<LastTelemetry?> =
         ds.data.map { p ->
             val odo = p[Keys.LAST_TELEM_ODO] ?: return@map null
             LastTelemetry(
                 odometerKm = odo,
                 fuelBars = decodeNullableInt(p[Keys.LAST_TELEM_BARS]),
-                kmPerL = decodeNullableDouble(p[Keys.LAST_TELEM_KMPL]),
                 tMillis = p[Keys.LAST_TELEM_TMS] ?: 0L,
             )
         }
@@ -354,17 +353,23 @@ class Settings(context: Context) {
         ds.edit { it[Keys.FUEL_CAPACITY_L] = litres }
     }
 
+    /** Learned km-per-bar samples for [dev.mrwick.redline.analytics.RangeModel], oldest first. */
+    val rangeSegments: Flow<List<Double>> =
+        ds.data.map { p -> p[Keys.RANGE_SEGMENTS]?.split(',')?.mapNotNull { it.toDoubleOrNull() }.orEmpty() }
+
+    suspend fun setRangeSegments(segments: List<Double>) {
+        ds.edit { it[Keys.RANGE_SEGMENTS] = segments.joinToString(",") }
+    }
+
     /** Persist the latest telemetry snapshot for the offline fuel estimate. */
     suspend fun setLastTelemetry(
         odometerKm: Int,
         fuelBars: Int?,
-        kmPerL: Double?,
         atMillis: Long = System.currentTimeMillis(),
     ) {
         ds.edit {
             it[Keys.LAST_TELEM_ODO] = odometerKm
             it[Keys.LAST_TELEM_BARS] = encodeNullableInt(fuelBars)
-            it[Keys.LAST_TELEM_KMPL] = encodeNullableDouble(kmPerL)
             it[Keys.LAST_TELEM_TMS] = atMillis
         }
     }
@@ -423,7 +428,7 @@ class Settings(context: Context) {
         val FUEL_CAPACITY_L = doublePreferencesKey("fuel_capacity_l")
         val LAST_TELEM_ODO = intPreferencesKey("last_telem_odo_km")
         val LAST_TELEM_BARS = intPreferencesKey("last_telem_fuel_bars")
-        val LAST_TELEM_KMPL = doublePreferencesKey("last_telem_kmpl")
+        val RANGE_SEGMENTS = stringPreferencesKey("range_km_per_bar_segments")
         val LAST_TELEM_TMS = longPreferencesKey("last_telem_tmillis")
         /** Odometer of the latest fill at snooze time; -1 sentinel = never snoozed. */
         val REFUEL_PROMPT_SNOOZE_ODO = intPreferencesKey("refuel_prompt_snooze_odo")
@@ -506,7 +511,6 @@ class Settings(context: Context) {
 data class LastTelemetry(
     val odometerKm: Int,
     val fuelBars: Int?,
-    val kmPerL: Double?,
     val tMillis: Long,
 )
 

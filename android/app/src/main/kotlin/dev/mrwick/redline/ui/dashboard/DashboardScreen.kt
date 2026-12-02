@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.mrwick.redline.analytics.RangeEstimator
+import dev.mrwick.redline.analytics.RangeModel
 import dev.mrwick.redline.app.AppGraph
 import dev.mrwick.redline.ble.ConnectionState
 import dev.mrwick.redline.protocol.TelemetryFrame
@@ -52,7 +52,7 @@ fun DashboardScreen(
 ) {
     val t by vm.telemetry.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
-    val kmPerBar by vm.kmPerBar.collectAsStateWithLifecycle()
+    val range by vm.range.collectAsStateWithLifecycle()
     val connState by AppGraph.connectionState.collectAsStateWithLifecycle()
     val live = connState is ConnectionState.Ready
 
@@ -78,7 +78,7 @@ fun DashboardScreen(
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FuelTile(t, kmPerBar, Modifier.weight(1f))
+                FuelTile(t, range, Modifier.weight(1f))
                 StatTile("ODOMETER · KM", (t?.odometerKm ?: 0).toLong(), Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -125,9 +125,11 @@ private fun SpeedHero(speed: Int?, live: Boolean, connLabel: String) {
 }
 
 @Composable
-private fun FuelTile(t: TelemetryFrame?, kmPerBar: Double?, modifier: Modifier) {
+private fun FuelTile(t: TelemetryFrame?, estimate: RangeModel.Estimate?, modifier: Modifier) {
     val bars = t?.fuelBars ?: 0
-    val range = RangeEstimator.estimateRemainingKm(t?.fuelBars, kmPerBar ?: RangeEstimator.FALLBACK_KM_PER_BAR)
+    val range = estimate?.rangeKm
+    // Bars and the odometer estimate disagree by more than one bar: mark the range as unsure.
+    val unsure = estimate?.mismatch == true
     BentoTile(modifier.height(168.dp), container = MaterialTheme.colorScheme.surfaceVariant) {
         Text("FUEL · RANGE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
@@ -143,7 +145,7 @@ private fun FuelTile(t: TelemetryFrame?, kmPerBar: Double?, modifier: Modifier) 
             Sweep(progress = bars / 6f, modifier = Modifier.size(108.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("$bars/6", style = GixxerMono.body.copy(fontSize = 18.sp), color = MaterialTheme.colorScheme.onBackground)
-                    Text(range?.let { "${it.toInt()} km" } ?: "—", style = MaterialTheme.typography.labelSmall, color = GixxerBrand.zoneCool)
+                    Text(range?.let { "${it.toInt()} km" + if (unsure) "?" else "" } ?: "—", style = MaterialTheme.typography.labelSmall, color = GixxerBrand.zoneCool)
                 }
             }
         }

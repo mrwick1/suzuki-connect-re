@@ -23,8 +23,8 @@ data class FuelEstimate(
  * Model: the rider always fills to full, so the most-recent fill re-anchors the
  * tank to [capacityL]. We subtract litres consumed since that fill, where
  * consumed = (current odo - fill odo) / km-per-L. The km/L used is the measured
- * fill-to-fill average ([MileageAnalytics.averageKmPerL]); callers pass bike-live
- * and fixed-default fallbacks for the window before 2 fills exist.
+ * fill-to-fill average ([MileageAnalytics.averageKmPerL]); callers pass a
+ * fixed-default fallback for the window before 2 fills exist.
  *
  * Pure JVM, deterministic - tested in FuelTankEstimatorTest.
  */
@@ -40,13 +40,12 @@ object FuelTankEstimator {
         fills: List<FuelFillEntity>,
         currentOdometerKm: Int?,
         avgKmPerL: Double?,
-        bikeLiveKmPerL: Double?,
         bikeFuelBars: Int?,
         capacityL: Double,
         fallbackKmPerL: Double = DEFAULT_FALLBACK_KM_PER_L,
     ): FuelEstimate? {
         if (capacityL <= 0.0) return null
-        val kmPerL = listOfNotNull(avgKmPerL, bikeLiveKmPerL).firstOrNull { it > 0.0 } ?: fallbackKmPerL
+        val kmPerL = avgKmPerL?.takeIf { it > 0.0 } ?: fallbackKmPerL
         if (kmPerL <= 0.0 || kmPerL.isNaN()) return null
 
         val anchor = fills.maxByOrNull { it.tMillis }
