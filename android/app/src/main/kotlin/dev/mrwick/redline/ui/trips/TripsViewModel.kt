@@ -10,6 +10,7 @@ import dev.mrwick.redline.data.RideLocationEntity
 import dev.mrwick.redline.data.RideMeta
 import dev.mrwick.redline.data.RideMetaStore
 import dev.mrwick.redline.data.RideSampleEntity
+import dev.mrwick.redline.data.RideStopEntity
 import dev.mrwick.redline.data.RideStore
 import dev.mrwick.redline.analytics.JourneyDetector
 import dev.mrwick.redline.analytics.JourneySuggestion
@@ -262,6 +263,10 @@ class TripsViewModel(context: Context) : ViewModel() {
      */
     suspend fun locationsFor(rideId: Long): List<RideLocationEntity> =
         store.getLocationsForView(rideId)
+
+    /** Fetch the stops recorded during [rideId] (a merged ride unions its segments), oldest-first. */
+    suspend fun stopsFor(rideId: Long): List<RideStopEntity> =
+        store.getStopsForView(rideId)
 
     /** Fetch telemetry samples for [rideId], oldest-first. Used by Share-CSV. */
     suspend fun samplesFor(rideId: Long): List<RideSampleEntity> =
